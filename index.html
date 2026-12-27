@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Marked pages</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Marked pages">
+<meta name="robots" content="noindex">
+<meta name="theme-color" media="(prefers-color-scheme:light)" content="#ffffff"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="#000000">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<p id="notice" role="status" hidden></p>
+<main id="main"><div class="page"><p class="dim">Opening your library…</p></div></main>
+<nav id="tabs" aria-label="Main" hidden><a href="#library" id="tab-library"></a><a href="#highlights" id="tab-highlights"></a><a href="#activity" id="tab-activity"></a></nav>
+<section id="reader" aria-label="Reader" hidden>
+  <div id="r-stage">
+    <div id="r-pane" tabindex="0" aria-label="Pages"><div id="r-msg"></div><div id="r-pages"></div><div id="r-pop" role="group" hidden></div></div>
+    <div id="r-top" class="bar"><a class="ic" id="r-back" href="#library" aria-label="Library"></a><b id="r-title"></b><button class="ic" id="r-voice" data-a="voice" aria-label="Listen"></button><button class="ic" id="r-mode" data-a="mode" aria-label="Reading mode and sounds"></button><button class="ic" id="r-look" data-a="looks" aria-label="Page style, size and colour"></button></div>
+    <button class="ic turn" id="r-prev" aria-label="Previous page"></button><button class="ic turn" id="r-next" aria-label="Next page"></button>
+    <div id="r-play" role="group" aria-label="Reading aloud" hidden></div>
+    <div id="r-bottom" class="bar"><button class="ic" id="r-toc" data-a="panel" data-t="toc" aria-label="Contents"></button><label class="seek"><span id="r-of"></span><input id="r-page" type="range" min="1" max="1" value="1" aria-label="Page"></label><button class="ic" id="r-marks" data-a="panel" data-t="marks" aria-label="Highlights and thoughts"></button></div>
+  </div>
+  <div id="r-scrim" data-a="unpanel" hidden></div>
+  <aside id="r-panel" aria-label="Chapter panel" hidden></aside>
+</section>
+<input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
+<input id="backup" type="file" accept="application/json,.json" hidden>
+<dialog id="sheet" aria-label="Highlight"></dialog>
+<dialog id="dlg" aria-labelledby="dlg-h"></dialog>
+<div id="toast" role="status" aria-live="polite" popover="manual"></div>
+<script src="local.js"></script>
+<script src="pdf-import.js"></script>
+<script src="reader.js"></script>
+<script src="sounds.js"></script>
+<script src="voice.js"></script>
+<script src="activity.js"></script>
+<script src="app.js"></script>
+</body></html>
