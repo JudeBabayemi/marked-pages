@@ -137,6 +137,7 @@ function patch(el, html) {
   if (!CSS.supports("field-sizing", "content")) for (const x of el.querySelectorAll("textarea")) { x.style.height = "auto"; x.style.height = x.scrollHeight + "px"; }
 }
 const ICON = {
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-5.5 8-5.5s7 1.5 8 5.5",
   speak: "M4 10v4h3l5 4V6l-5 4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", prev: "M18 6l-8 6 8 6zM6 6v12", skip: "M6 6l8 6-8 6zM18 6v12", tune: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4",
   back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", flame: "M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 1.5-2 0-5 2-9.5z", chart: "M5 20v-7M12 20V5M19 20v-10", ears: "M4 18v-5a8 8 0 0 1 16 0v5M4 14h3v6H5.5A1.5 1.5 0 0 1 4 18.5zM20 14h-3v6h1.5a1.5 1.5 0 0 0 1.5-1.5z", plus: "M12 5v14M5 12h14", more: "M5 12h.01M12 12h.01M19 12h.01", close: "M6 6l12 12M18 6L6 18", list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   mark: "M4 20h7M14.5 4.5l5 5L10 19l-5.5.5.5-5.5z", books: "M5 4h4v16H5zM9 4h4v16H9zM14 5l3.8-1 4 15.5-3.8 1z", filter: "M4 7h16M7 12h10M10 17h4", note: "M5 5h14v10H11l-4 4v-4H5z",
@@ -158,7 +159,7 @@ function libraryView() {
   const books = recent();
   if (!books.length) return startView();
   const n = books.filter(b => b.readAt && b.last && b.pages).sort((x, y) => y.readAt - x.readAt)[0];
-  return `<div class="page" data-k="lib"><div class="head"><h1>Library</h1>${ib("plus", "add", "Add a book")}</div>
+  return `<div class="page" data-k="lib"><div class="head"><h1>Library</h1><div class="row">${window.Account?.ready ? ib("user", "account", "Account") : ""}${ib("plus", "add", "Add a book")}</div></div>
   ${n ? `<a class="now" data-k="now" href="#read-${esc(n.id)}">${cover(n)}<div><small>Continue reading</small><b>${esc(n.title)}</b><small>${esc(n.author)}</small><div class="track"><i style="width:${Math.round(Math.min(1, n.last / n.pages) * 100)}%"></i></div><small>Page ${Number(n.last)} of ${Number(n.pages)}</small></div></a>` : ""}
   ${activity.strip()}
   <ul class="shelf" data-k="shelf">${books.map(b => `<li data-k="${esc(b.id)}"><a href="${esc(door(b))}">${cover(b)}<b>${esc(b.title)}</b><small>${esc(b.author)}</small></a></li>`).join("")}</ul></div>`;
@@ -167,9 +168,9 @@ function startView() {
   const l = (y, w) => `<rect x="42" y="${y}" width="${w}" height="5" rx="2.5" fill="var(--dim)" opacity=".5"/>`, m = (y, w, c) => `<rect x="37" y="${y - 6}" width="${w}" height="17" rx="4" fill="var(--${c})"/>`;
   return `<div class="start" data-k="start"><svg class="art" viewBox="0 0 210 250" aria-hidden="true"><rect x="30" y="14" width="164" height="224" rx="8" fill="var(--fill)" transform="rotate(5 110 125)"/><rect x="18" y="12" width="166" height="226" rx="8" fill="var(--raise)" stroke="var(--line)" stroke-width="1.5"/>${m(74, 128, "yellow")}${m(94, 84, "yellow")}${m(154, 122, "blue")}<rect x="42" y="38" width="66" height="9" rx="4" fill="var(--ink)"/>${l(74, 118)}${l(94, 110)}${l(114, 118)}${l(134, 96)}${l(154, 112)}${l(174, 118)}${l(194, 70)}</svg>
   <h1>Read, mark, remember</h1><p class="dim">Add a PDF to read and highlight it here. Highlights already in it come along, sorted by chapter.</p>
-  <div class="btns"><button class="solid" data-a="pick">Add a PDF</button><button data-a="paste">Paste highlights</button><button data-a="restore">Restore a backup</button></div>
+  <div class="btns"><button class="solid" data-a="pick">Add a PDF</button>${window.Account?.ready ? `<button data-a="account">${window.Account.email ? "Account" : "Sign in"}</button>` : ""}<button data-a="paste">Paste highlights</button><button data-a="restore">Restore a backup</button></div>
   <details><summary>Coming from Apple Books?</summary><ol><li>On iPhone or iPad, open the PDF in Books, tap Share, then Save to Files.</li><li>On a Mac, highlighted PDFs open in Preview. Save there and use that file.</li><li>For store books and EPUBs, copy highlights in Books and paste them here.</li></ol></details>
-  <p class="small" style="margin-top:18px">Highlights and notes are private to you. ${window.LOCAL ? "Everything stays on this device, so back up your library now and then." : "PDFs are uploaded to this app so you can read on any device. If you share the app, people you share it with may be able to open them."}</p></div>`;
+  <p class="small" style="margin-top:18px">Highlights and notes are private to you. ${window.Account?.email ? "Your library is saved to your account." : window.LOCAL ? (window.Account.ready ? "Sign in to keep your library on every device. Until then it stays on this one." : "Everything stays on this device, so back up your library now and then.") : "PDFs are uploaded to this app so you can read on any device. If you share the app, people you share it with may be able to open them."}</p></div>`;
 }
 function allView() {
   const q = S.q.trim(), groups = recent().map(b => [b, ofBook(b.id).filter(h => !q || match(h))]).filter(x => x[1].length), n = groups.reduce((s, x) => s + x[1].length, 0);
@@ -382,7 +383,7 @@ function review(r, old, file, into) {
 const chaptersFrom = r => r.chapters.map((c, i) => ({ id: "c" + i + hash(c.title).slice(0, 5), title: c.title.slice(0, 200), page: c.page, pos: c.pos }));
 
 /* ---------- The PDF files: uploaded with the app, with a copy in this browser for speed ---------- */
-const MAX = 32 * 1024 * 1024;
+const MAX = (window.LOCAL ? 50 : 32) * 1024 * 1024;
 const files = (mode, run) => new Promise((ok, no) => {
   const o = indexedDB.open("marked-pages", 1);
   o.onupgradeneeded = () => o.result.createObjectStore("pdf");
@@ -417,7 +418,7 @@ async function keepPdf(bid, file) {
 async function loadPdf(b) {
   try { const x = await files("readonly", s => s.get(b.id)); if (x?.blob) return x.blob; } catch { }
   if (!b.pdf || !/^[\w-]+$/.test(b.pdf)) return null;
-  const r = await fetch("/_blob/" + b.pdf).catch(() => null);
+  const r = await (window.LOCAL ? window.Account.pdf(b.pdf) : fetch("/_blob/" + b.pdf)).catch(() => null);
   if (r?.status === 404) return null;
   if (!r?.ok) throw new Error("The PDF couldn’t be downloaded. Check your connection and open it again, or choose the file.");
   const blob = await r.blob();
@@ -639,7 +640,7 @@ const acts = {
   open: d => { if (String(getSelection())) return; S.open = d.id; S.edit = null; render(); }, shut: () => { S.open = null; S.edit = null; render(); },
   goto: d => $("ch-" + d.c)?.scrollIntoView({ behavior: calm() ? "auto" : "smooth" }),
   add: () => dialog(`<h2 id="dlg-h">Add to your library</h2><div class="menu"><button data-a="pick">${ic("file")}PDF from your files</button><button data-a="paste">${ic("quote")}Paste highlights</button>${downloads && data.books.size ? `<button data-a="backup">${ic("out")}Back up library</button>` : ""}<button data-a="restore">${ic("books")}Restore a backup</button></div>`),
-  backup, restore: () => { shut(); $("backup").click(); },
+  account: () => window.Account.open({ dialog, shut, toast, esc, ib, books: () => data.books.size, redraw: render }), backup, restore: () => { shut(); $("backup").click(); },
   menu: d => dialog(`<h2 id="dlg-h">${esc(bookOf(d.b).title)}</h2><div class="menu"><button data-a="paste" data-b="${esc(d.b)}">${ic("quote")}Add highlights</button><button data-a="edit" data-b="${esc(d.b)}">${ic("edit")}Edit book and chapters</button><button data-a="attach" data-b="${esc(d.b)}">${ic("file")}Import a newer PDF</button><button data-a="export" data-b="${esc(d.b)}">${ic("out")}Export</button></div>`),
   filter: d => { const used = COLOURS.filter(c => ofBook(d.b).some(h => h.c === c)); dialog(`<h2 id="dlg-h">Show only</h2><div class="sws">${used.map(c => `<button class="sw" style="--c:var(--${c})" data-a="colour" data-c="${c}" aria-pressed="${S.colour === c}" aria-label="Only ${c}"></button>`).join("")}</div><div class="menu"><button data-a="noted">${ic("note")}${S.noted ? "With or without notes" : "Highlights with notes"}</button></div>`); },
   unfilter: () => { S.colour = ""; S.noted = false; render(); },
