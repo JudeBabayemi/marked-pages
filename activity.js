@@ -9,7 +9,7 @@ const Activity = api => {
   const two = n => String(n).padStart(2, "0"), key = d => d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
   const day = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), date = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
   const sum = o => Object.values(o || {}).reduce((s, x) => s + (Number(x) || 0), 0);
-  const books = k => Object.entries(api.days().get(k)?.b || {}).map(([id, x]) => ({ id, title: x.t || "Untitled", secs: sum(x.by) })).filter(x => x.secs >= 1).sort((a, b) => b.secs - a.secs);
+  const books = k => Object.entries(api.days().get(k)?.b || {}).map(([id, x]) => ({ id, title: api.book(id)?.title || x.t || "Untitled", secs: sum(x.by) })).filter(x => x.secs >= 1).sort((a, b) => b.secs - a.secs);
   const secs = k => books(k).reduce((s, x) => s + x.secs, 0), read = k => secs(k) >= COUNTS;
   const time = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60); return m < 1 ? (s >= 1 ? "Under a minute" : "0 min") : h ? h + " hr" + (m % 60 ? " " + m % 60 + " min" : "") : m + " min"; };
   const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");

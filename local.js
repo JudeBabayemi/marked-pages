@@ -66,7 +66,7 @@ const Store = (() => {
 })();
 (() => {
   const downloads = { save: async ({ filename, data }) => {
-    const file = new File([data], filename, { type: /json$/.test(filename) ? "application/json" : "text/plain" });
+    const file = new File([data], filename, { type: /json$/.test(filename) ? "application/json" : /pdf$/.test(filename) ? "application/pdf" : "text/plain" });
     if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === "AbortError") throw { code: "declined" }; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } };

@@ -9,7 +9,8 @@ const hash = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of s) { co
 /* ---------- Data ----------
    All private to the signed-in reader, under data/users/<id>/lists/:
    books  {title, author, cover, fp, file, pages, chapters:[{id,title,page,pos}], at, pdf, local, last}
-          pdf = uploaded asset id, local = kept on one device only, last = page last read, readAt = when
+          pdf = uploaded asset id, local = kept on one device only, last = page last read, readAt = when,
+          done = when it was marked finished, or 0
    packs  {b, items:[{i,t,n,c,p,o,ch}]}   imported highlights, written once
    marks  {b, note, c, text, ch, hidden, research}   the reader's edits to one highlight, id = item.i
    days   {b: {book id: {t, by: {device: seconds}}}}   reading time, id = YYYY-MM-DD (see activity.js)
@@ -141,7 +142,7 @@ const ICON = {
   speak: "M4 10v4h3l5 4V6l-5 4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", prev: "M18 6l-8 6 8 6zM6 6v12", skip: "M6 6l8 6-8 6zM18 6v12", tune: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4",
   back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", flame: "M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 1.5-2 0-5 2-9.5z", chart: "M5 20v-7M12 20V5M19 20v-10", ears: "M4 18v-5a8 8 0 0 1 16 0v5M4 14h3v6H5.5A1.5 1.5 0 0 1 4 18.5zM20 14h-3v6h1.5a1.5 1.5 0 0 0 1.5-1.5z", plus: "M12 5v14M5 12h14", more: "M5 12h.01M12 12h.01M19 12h.01", close: "M6 6l12 12M18 6L6 18", list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   mark: "M4 20h7M14.5 4.5l5 5L10 19l-5.5.5.5-5.5z", books: "M5 4h4v16H5zM9 4h4v16H9zM14 5l3.8-1 4 15.5-3.8 1z", filter: "M4 7h16M7 12h10M10 17h4", note: "M5 5h14v10H11l-4 4v-4H5z",
-  copy: "M9 9h11v11H9zM5 15H4V4h11v1", bin: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13", file: "M7 3h7l4 4v14H7zM14 3v4h4", quote: "M5 7h5v5c0 3-2 5-4 5M14 7h5v5c0 3-2 5-4 5", edit: "M4 20l1-4L16 5l3 3L8 19z", out: "M12 15V4M8 8l4-4 4 4M5 14v6h14v-6"
+  tick: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.5l2.7 2.7L16 9.5", copy: "M9 9h11v11H9zM5 15H4V4h11v1", bin: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13", file: "M7 3h7l4 4v14H7zM14 3v4h4", quote: "M5 7h5v5c0 3-2 5-4 5M14 7h5v5c0 3-2 5-4 5", edit: "M4 20l1-4L16 5l3 3L8 19z", out: "M12 15V4M8 8l4-4 4 4M5 14v6h14v-6"
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 const ib = (icon, act, label, x = "") => `<button class="ic" data-a="${act}" aria-label="${label}" title="${label}" ${x}>${ic(icon)}</button>`;
@@ -158,11 +159,11 @@ const recent = () => [...data.books.keys()].map(bookOf).sort((x, y) => Math.max(
 function libraryView() {
   const books = recent();
   if (!books.length) return startView();
-  const n = books.filter(b => b.readAt && b.last && b.pages).sort((x, y) => y.readAt - x.readAt)[0];
+  const n = books.filter(b => b.readAt && b.last && b.pages && !b.done).sort((x, y) => y.readAt - x.readAt)[0];
   return `<div class="page" data-k="lib"><div class="head"><h1>Library</h1><div class="row">${window.Account?.ready ? ib("user", "account", "Account") : ""}${ib("plus", "add", "Add a book")}</div></div>
   ${n ? `<a class="now" data-k="now" href="#read-${esc(n.id)}">${cover(n)}<div><small>Continue reading</small><b>${esc(n.title)}</b><small>${esc(n.author)}</small><div class="track"><i style="width:${Math.round(Math.min(1, n.last / n.pages) * 100)}%"></i></div><small>Page ${Number(n.last)} of ${Number(n.pages)}</small></div></a>` : ""}
   ${activity.strip()}
-  <ul class="shelf" data-k="shelf">${books.map(b => `<li data-k="${esc(b.id)}"><a href="${esc(door(b))}">${cover(b)}<b>${esc(b.title)}</b><small>${esc(b.author)}</small></a></li>`).join("")}</ul></div>`;
+  <ul class="shelf" data-k="shelf">${books.map(b => `<li data-k="${esc(b.id)}"><a href="${esc(door(b))}">${cover(b)}<b>${esc(b.title)}</b><small>${esc(b.author)}${b.done ? `${b.author ? "<br>" : ""}Finished` : ""}</small></a><span class="opt">${ib("more", "menu", "Options for " + esc(b.title), `data-b="${esc(b.id)}"`)}</span></li>`).join("")}</ul></div>`;
 }
 function startView() {
   const l = (y, w) => `<rect x="42" y="${y}" width="${w}" height="5" rx="2.5" fill="var(--dim)" opacity=".5"/>`, m = (y, w, c) => `<rect x="37" y="${y - 6}" width="${w}" height="17" rx="4" fill="var(--${c})"/>`;
@@ -500,9 +501,8 @@ function pasteDialog(bid) {
 function place(cs) { return cs.every(c => c.pos != null) ? [...cs].sort((a, b) => a.pos - b.pos) : cs; }
 function editDialog(bid) {
   const b = bookOf(bid), row = c => `<div class="chrow" data-id="${esc(c.id)}"><input aria-label="Chapter title" value="${esc(c.title)}"><input aria-label="Starts on page" placeholder="Page" inputmode="numeric" value="${esc(c.page ?? "")}"><button aria-label="Delete chapter" title="Delete chapter">×</button></div>`;
-  dialog(`<h2 id="dlg-h">Edit book and chapters</h2><div class="two"><label class="fld">Title<input id="b-title" value="${esc(b.title)}"></label><label class="fld">Author<input id="b-author" value="${esc(b.author)}"></label></div>
-  <div><h3>Chapters</h3><p class="small">Give each chapter its PDF page number and highlights sort themselves.</p></div><div class="pick" id="b-chs" style="border:0">${(b.chapters || []).map(row).join("")}</div>
-  <div><button id="b-add">Add chapter</button></div><div class="end"><button class="plain red" id="b-del" style="margin-right:auto">Delete book</button><button data-a="close">Cancel</button><button class="solid" id="b-ok">Save</button></div>`);
+  dialog(`<div><h2 id="dlg-h">Edit chapters</h2><p class="small">Give each chapter its PDF page number and highlights sort themselves.</p></div><div class="pick" id="b-chs" style="border:0">${(b.chapters || []).map(row).join("")}</div>
+  <div><button id="b-add">Add chapter</button></div><div class="end"><button data-a="close">Cancel</button><button class="solid" id="b-ok">Save</button></div>`);
   $("b-add").onclick = () => { $("b-chs").insertAdjacentHTML("beforeend", row({ id: "m" + newId(), title: "" })); $("b-chs").lastChild.querySelector("input").focus(); };
   $("b-chs").onclick = e => {
     const r = e.target.closest("button")?.parentNode;
@@ -513,27 +513,76 @@ function editDialog(bid) {
   $("b-ok").onclick = () => {
     const was = new Map((b.chapters || []).map(c => [c.id, c]));
     const cs = [...$("b-chs").children].map(r => { const [t, p] = r.querySelectorAll("input"), o = was.get(r.dataset.id), page = parseInt(p.value) || null; return { id: r.dataset.id, title: t.value.trim(), page, pos: o && o.page === page ? o.pos ?? null : page }; }).filter(c => c.title);
-    save("books", bid, { title: $("b-title").value.trim() || b.title, author: $("b-author").value.trim(), chapters: place(cs) });
+    save("books", bid, { chapters: place(cs) });
     shut(); render();
   };
-  $("b-del").onclick = () => {
-    dialog(`<h2 id="dlg-h">Delete this book?</h2><p>${esc(b.title)}, its ${plural(ofBook(bid).length, "highlight")} all your notes on it and its PDF will be deleted. This can’t be undone.</p><div class="end"><button data-a="close">Keep it</button><button class="solid" id="b-yes">Delete book</button></div>`);
-    $("b-yes").onclick = async () => {
-      const file = data.books.get(bid)?.pdf;
-      shut(); location.hash = "library";
-      try {
-        for (const kind of ["marks", "cnotes", "packs", "books"]) for (const [id, d] of [...data[kind]]) if (kind === "books" ? id === bid : d.b === bid) {
-          const k = kind + "/" + id; clearTimeout(pend.get(k)?.timer); pend.delete(k);
-          if (db) await db.collection(base + kind).doc(id).delete();
-          data[kind].delete(id);
-        }
-        files("readwrite", s => s.delete(bid)).catch(() => { });
-        if (file && assets) await assets.delete(file);
-        toast("Book deleted.");
-      } catch { toast("The book wasn’t fully deleted. Try again."); }
-      render();
-    };
+}
+function renameDialog(bid) {
+  const b = bookOf(bid);
+  dialog(`<h2 id="dlg-h">Rename book</h2><form id="n-f" class="two one"><label class="fld">Title<input id="n-t" value="${esc(b.title)}" required autocomplete="off"></label><label class="fld">Author<input id="n-a" value="${esc(b.author)}" autocomplete="off"></label><div class="end"><button type="button" data-a="close">Cancel</button><button class="solid">Save</button></div></form>`);
+  $("n-t").focus();
+  $("n-f").onsubmit = e => {
+    e.preventDefault();
+    const title = $("n-t").value.trim();
+    if (!title) return $("n-t").focus();
+    save("books", bid, { title, author: $("n-a").value.trim() }); shut(); render(); toast("Book renamed.");
   };
+}
+const fileName = b => b.title.replace(/[^\p{L}\p{N} -]/gu, "").trim().slice(0, 80) || "Book";
+// The PDF is fetched as the sheet opens: phones only allow sharing straight after a tap, not after a wait.
+function shareDialog(bid) {
+  const b = bookOf(bid), has = b.pdf || b.local || b.fp, text = plainText(b);
+  dialog(`<div class="sheethead"><h2 id="dlg-h">Share</h2>${ib("close", "close", "Close")}</div><p class="dim">${esc(b.title)}</p><div class="menu">${has ? `<button id="s-pdf" data-id="${esc(bid)}" disabled>${ic("file")}<span>Getting the PDF…</span></button>` : ""}${text ? `<button id="s-text">${ic("quote")}Highlights and notes</button><button data-a="export" data-b="${esc(bid)}">${ic("copy")}Copy or save as text</button>` : ""}</div>${has ? `<p class="small">The PDF is the file you added. Highlights and notes you made here aren’t in it, so share those separately.</p>` : text ? "" : `<p class="dim">There is nothing to share yet. Add highlights or a PDF first.</p>`}`);
+  if (has) loadPdf(b).catch(() => null).then(blob => {
+    const el = $("s-pdf");
+    if (el?.dataset.id !== bid) return;
+    if (!blob) return el.lastChild.textContent = "The PDF isn’t available on this device";
+    const file = new File([blob], fileName(b) + ".pdf", { type: "application/pdf" });
+    el.disabled = false; el.lastChild.textContent = "Book (PDF)"; el.onclick = () => sendFile(file);
+  });
+  if (text) $("s-text").onclick = async () => {
+    if (navigator.share) try { await navigator.share({ title: b.title, text }); return shut(); } catch (e) { if (e.name === "AbortError") return; }
+    exportDialog(b);
+  };
+}
+async function sendFile(file) {
+  if (navigator.canShare?.({ files: [file] })) try { await navigator.share({ files: [file] }); return shut(); } catch (e) { if (e.name === "AbortError") return; }
+  try { if (!downloads) throw {}; await downloads.save({ filename: file.name, data: file }); shut(); toast("PDF saved to your downloads."); }
+  catch (e) { if (e.code !== "declined") toast("Sharing isn’t allowed here, and the PDF couldn’t be saved."); }
+}
+function bookMenu(bid) {
+  const b = bookOf(bid), x = `data-b="${esc(bid)}"`, row = (a, i, t, c = "") => `<button data-a="${a}" ${x}${c}>${ic(i)}${t}</button>`;
+  dialog(`<div class="sheethead bookbit">${cover(b)}<div><h2 id="dlg-h">${esc(b.title)}</h2>${b.author ? `<small>${esc(b.author)}</small>` : ""}</div>${ib("close", "close", "Close")}</div>
+  <div class="menu">${location.hash === "#book-" + bid ? "" : row("tobook", "mark", "Highlights and notes")}${row("rename", "edit", "Rename")}${row("share", "out", "Share")}${row("finish", "tick", b.done ? "Mark as not finished" : "Mark as finished")}</div>
+  <div class="menu more">${row("paste", "quote", "Add highlights")}${row("edit", "books", "Edit chapters")}${row("attach", "file", "Import a newer PDF")}</div>
+  <div class="menu more">${row("remove", "bin", "Delete", ' style="color:var(--red)"')}</div>`);
+}
+function deleteDialog(bid) {
+  const b = bookOf(bid);
+  dialog(`<h2 id="dlg-h">Delete this book?</h2><p>${esc(b.title)}, its ${plural(ofBook(bid).length, "highlight")}, all your notes on it and its PDF will be deleted${window.Account?.email ? " from all your devices" : ""}. Your reading time and streak stay. This can’t be undone.</p><div class="end"><button data-a="close">Keep it</button><button class="solid" id="b-yes">Delete book</button></div>`);
+  $("b-yes").onclick = async () => {
+    const file = data.books.get(bid)?.pdf;
+    shut(); location.hash = "library";
+    try {
+      for (const kind of ["marks", "cnotes", "packs", "books"]) for (const [id, d] of [...data[kind]]) if (kind === "books" ? id === bid : d.b === bid) {
+        const k = kind + "/" + id; clearTimeout(pend.get(k)?.timer); pend.delete(k);
+        if (db) await db.collection(base + kind).doc(id).delete();
+        data[kind].delete(id);
+      }
+      files("readwrite", s => s.delete(bid)).catch(() => { });
+      if (file && assets) await assets.delete(file);
+      toast("Book deleted.");
+    } catch { toast("The book wasn’t fully deleted. Try again."); }
+    render();
+  };
+}
+// Highlights and notes the way they read best in a message.
+function plainText(b) {
+  const parts = chaptersOf(b).map(c => {
+    const n = data.cnotes.get(b.id + "-" + c.id)?.text?.trim(), l = c.items.map(h => [h.text ? "“" + h.text + "”" + (h.p != null ? " (p. " + h.p + ")" : "") : "", h.note.trim()].filter(Boolean).join("\n")).filter(Boolean);
+    return n || l.length ? [c.title, n, ...l].filter(Boolean).join("\n\n") : "";
+  }).filter(Boolean);
+  return parts.length ? [b.title + (b.author ? "\n" + b.author : ""), ...parts].join("\n\n\n") : "";
 }
 function markdown(b) {
   return `# ${b.title}\n${b.author ? "\n" + b.author + "\n" : ""}` + chaptersOf(b).map(c => {
@@ -567,7 +616,7 @@ function exportDialog(b) {
   const md = markdown(b);
   dialog(`<h2 id="dlg-h">Export highlights and notes</h2><label class="fld">Text (Markdown)<textarea id="x-t" rows="12" readonly>${esc(md)}</textarea></label><div class="end"><button data-a="close">Close</button>${downloads ? `<button id="x-d">Download file</button>` : ""}<button class="solid" id="x-c">Copy all</button></div>`);
   $("x-c").onclick = () => copy(md);
-  if (downloads) $("x-d").onclick = async () => { try { await downloads.save({ filename: b.title.replace(/[^\p{L}\p{N} -]/gu, "").trim().slice(0, 80) + ".md", data: md }); } catch { toast("The file wasn’t saved. Copy the text instead."); } };
+  if (downloads) $("x-d").onclick = async () => { try { await downloads.save({ filename: fileName(b) + ".md", data: md }); } catch { toast("The file wasn’t saved. Copy the text instead."); } };
 }
 
 /* ---------- Reading aloud ---------- */
@@ -636,12 +685,13 @@ const acts = {
   mode: () => { reader.clear(); modeSheet(); }, sound: d => { hear(d.s); modeSheet(); },
   startmode: () => { hear(S.sound || local("mp-sound") || "rain"); S.mode = { from: activity.secsToday() }; S.panel = null; $("r-mode").setAttribute("aria-pressed", "true"); shut(); render(); reader.bare(true); },
   endmode: () => { endMode(); shut(); reader.bare(false); },
-  pick: () => { shut(); S.into = null; $("file").click(); }, paste: d => S.ready && pasteDialog(d.b), edit: d => editDialog(d.b), export: d => exportDialog(bookOf(d.b)), close: () => dlg.close(),
+  pick: () => { shut(); S.into = null; $("file").click(); }, paste: d => S.ready && pasteDialog(d.b), edit: d => editDialog(d.b), rename: d => renameDialog(d.b), share: d => shareDialog(d.b), remove: d => deleteDialog(d.b), tobook: d => { shut(); location.hash = "book-" + d.b; },
+  finish: d => { const was = data.books.get(d.b).done || 0, set = n => { save("books", d.b, { done: n }); render(); }; shut(); set(was ? 0 : Date.now()); toast(was ? "Marked as not finished." : "Marked as finished.", () => set(was)); }, export: d => exportDialog(bookOf(d.b)), close: () => dlg.close(),
   open: d => { if (String(getSelection())) return; S.open = d.id; S.edit = null; render(); }, shut: () => { S.open = null; S.edit = null; render(); },
   goto: d => $("ch-" + d.c)?.scrollIntoView({ behavior: calm() ? "auto" : "smooth" }),
   add: () => dialog(`<h2 id="dlg-h">Add to your library</h2><div class="menu"><button data-a="pick">${ic("file")}PDF from your files</button><button data-a="paste">${ic("quote")}Paste highlights</button>${downloads && data.books.size ? `<button data-a="backup">${ic("out")}Back up library</button>` : ""}<button data-a="restore">${ic("books")}Restore a backup</button></div>`),
   account: () => window.Account.open({ dialog, shut, toast, esc, ib, books: () => data.books.size, redraw: render }), backup, restore: () => { shut(); $("backup").click(); },
-  menu: d => dialog(`<h2 id="dlg-h">${esc(bookOf(d.b).title)}</h2><div class="menu"><button data-a="paste" data-b="${esc(d.b)}">${ic("quote")}Add highlights</button><button data-a="edit" data-b="${esc(d.b)}">${ic("edit")}Edit book and chapters</button><button data-a="attach" data-b="${esc(d.b)}">${ic("file")}Import a newer PDF</button><button data-a="export" data-b="${esc(d.b)}">${ic("out")}Export</button></div>`),
+  menu: d => bookMenu(d.b),
   filter: d => { const used = COLOURS.filter(c => ofBook(d.b).some(h => h.c === c)); dialog(`<h2 id="dlg-h">Show only</h2><div class="sws">${used.map(c => `<button class="sw" style="--c:var(--${c})" data-a="colour" data-c="${c}" aria-pressed="${S.colour === c}" aria-label="Only ${c}"></button>`).join("")}</div><div class="menu"><button data-a="noted">${ic("note")}${S.noted ? "With or without notes" : "Highlights with notes"}</button></div>`); },
   unfilter: () => { S.colour = ""; S.noted = false; render(); },
   panel: d => { S.panel = S.panel === d.t && !d.keep ? null : d.t; reader.clear(); $("r-panel").scrollTop = 0; render(); }, unpanel: () => { S.panel = null; render(); },
