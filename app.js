@@ -14,7 +14,7 @@ const hash = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of s) { co
    packs  {b, items:[{i,t,n,c,p,o,ch}]}   imported highlights, written once
    marks  {b, note, c, text, ch, hidden, research}   the reader's edits to one highlight, id = item.i
    days   {b: {book id: {t, by: {device: seconds}}}}   reading time, id = YYYY-MM-DD (see activity.js)
-   prefs  one document, "me": {goal: minutes a day}
+   prefs  one document, "me": {goal: minutes a day, tone: the app's colour (see look.js)}
    cnotes {b, ch, text, research}   the big note of one chapter, id = book-chapter */
 const data = { books: new Map(), packs: new Map(), marks: new Map(), cnotes: new Map(), days: new Map(), prefs: new Map() };
 const S = { q: "", colour: "", noted: false, open: null, edit: null, panel: null, mode: null, ask: {}, run: {}, ready: false };
@@ -118,9 +118,11 @@ function render() { cache = null; if (!due) due = requestAnimationFrame(draw); }
 function draw() {
   due = 0;
   if (!S.ready) return;
+  const mine = data.prefs.get("me")?.tone; if (mine && Look.valid(mine)) Look.setTone(mine);
   const hash = location.hash.slice(1), rd = hash.startsWith("read-") && bookOf(hash.slice(5)), bk = hash.startsWith("book-") && bookOf(hash.slice(5));
   $("main").hidden = !!rd; $("tabs").hidden = !!(rd || bk) || !data.books.size;
   for (const [t, on] of [["library", hash !== "highlights" && hash !== "activity"], ["highlights", hash === "highlights"], ["activity", hash === "activity"]]) on ? $("tab-" + t).setAttribute("aria-current", "page") : $("tab-" + t).removeAttribute("aria-current");
+  document.body.style.cssText = bk ? tint(bk) : ""; document.body.classList.toggle("ofbook", !!bk);
   if (rd) {
     const h = S.target && findHl(S.target); S.target = null;
     if (reader.id !== rd.id || S.reopen) voice.reset();
@@ -131,14 +133,14 @@ function draw() {
     if (S.mode) endMode();
     patch($("main"), bk ? bookView(bk) : hash === "highlights" && data.books.size ? allView() : hash === "activity" && data.books.size ? activity.view() : libraryView());
   }
-  drawSheet();
+  drawSheet(); Look.bar();
 }
 function patch(el, html) {
   const t = document.createElement("template"); t.innerHTML = html; morph(el, t.content);
   if (!CSS.supports("field-sizing", "content")) for (const x of el.querySelectorAll("textarea")) { x.style.height = "auto"; x.style.height = x.scrollHeight + "px"; }
 }
 const ICON = {
-  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-5.5 8-5.5s7 1.5 8 5.5",
+  look: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 7.5h5.5M12 12h9M12 16.5h5.5", open: "M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-5.5 8-5.5s7 1.5 8 5.5",
   speak: "M4 10v4h3l5 4V6l-5 4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", prev: "M18 6l-8 6 8 6zM6 6v12", skip: "M6 6l8 6-8 6zM18 6v12", tune: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4",
   back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", flame: "M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 1.5-2 0-5 2-9.5z", chart: "M5 20v-7M12 20V5M19 20v-10", ears: "M4 18v-5a8 8 0 0 1 16 0v5M4 14h3v6H5.5A1.5 1.5 0 0 1 4 18.5zM20 14h-3v6h1.5a1.5 1.5 0 0 0 1.5-1.5z", plus: "M12 5v14M5 12h14", more: "M5 12h.01M12 12h.01M19 12h.01", close: "M6 6l12 12M18 6L6 18", list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   mark: "M4 20h7M14.5 4.5l5 5L10 19l-5.5.5.5-5.5z", books: "M5 4h4v16H5zM9 4h4v16H9zM14 5l3.8-1 4 15.5-3.8 1z", filter: "M4 7h16M7 12h10M10 17h4", note: "M5 5h14v10H11l-4 4v-4H5z",
@@ -152,6 +154,27 @@ const match = h => {
 };
 const COVERS = ["#2f4858", "#7a3b47", "#3d5a45", "#54467a", "#8a5a2b", "#33526e", "#6b3f5e", "#444a52"];
 const cover = b => `<div class="cover" style="--c:${COVERS[parseInt(hash(b.title || ""), 36) % COVERS.length]}">${/^data:image\/jpeg;base64,/.test(b.cover || "") ? `<img alt="" src="${esc(b.cover)}">` : `<em>${esc(b.title)}</em><u>${esc(b.author)}</u>`}</div>`;
+// Each book lends its cover's strongest colour to the card behind it. Worked out here, never saved.
+const tints = new Map(), HUES = [41, 14, 338, 262, 214, 180, 135];
+function tint(b) {
+  const key = b.id + (b.cover || "").length; let h = tints.get(key);
+  if (h == null) {
+    h = HUES[parseInt(hash(b.id), 36) % HUES.length]; tints.set(key, h);
+    if (/^data:image\/jpeg;base64,/.test(b.cover || "")) {
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true }), n = Array(24).fill(0); c.width = 24; c.height = 36; g.drawImage(im, 0, 0, 24, 36);
+          const d = g.getImageData(0, 0, 24, 36).data;
+          for (let i = 0; i < d.length; i += 4) { const hi = Math.max(d[i], d[i + 1], d[i + 2]), v = hi - Math.min(d[i], d[i + 1], d[i + 2]); if (v > 40) n[Math.floor(Look.hsl("#" + [d[i], d[i + 1], d[i + 2]].map(x => x.toString(16).padStart(2, "0")).join("")).h / 15) % 24] += v; }
+          const top = Math.max(...n); if (top > 1500) { tints.set(key, n.indexOf(top) * 15 + 7); render(); }
+        } catch { }
+      };
+      im.src = b.cover;
+    }
+  }
+  return `--ta:hsl(${h} 62% 89%);--tb:hsl(${h} 30% 19%)`;
+}
 // A book opens in the reader. Books that only ever held pasted quotes open on their highlights.
 const door = b => (b.pdf || b.local || b.fp ? "#read-" : "#book-") + b.id;
 const recent = () => [...data.books.keys()].map(bookOf).sort((x, y) => Math.max(y.readAt || 0, y.at || 0) - Math.max(x.readAt || 0, x.at || 0));
@@ -159,17 +182,19 @@ const recent = () => [...data.books.keys()].map(bookOf).sort((x, y) => Math.max(
 function libraryView() {
   const books = recent();
   if (!books.length) return startView();
-  const n = books.filter(b => b.readAt && b.last && b.pages && !b.done).sort((x, y) => y.readAt - x.readAt)[0];
-  return `<div class="page" data-k="lib"><div class="head"><h1>Library</h1><div class="row">${window.Account?.ready ? ib("user", "account", "Account") : ""}${ib("plus", "add", "Add a book")}</div></div>
-  ${n ? `<a class="now" data-k="now" href="#read-${esc(n.id)}">${cover(n)}<div><small>Continue reading</small><b>${esc(n.title)}</b><small>${esc(n.author)}</small><div class="track"><i style="width:${Math.round(Math.min(1, n.last / n.pages) * 100)}%"></i></div><small>Page ${Number(n.last)} of ${Number(n.pages)}</small></div></a>` : ""}
+  const open = books.filter(b => !b.done), done = books.filter(b => b.done).sort((x, y) => y.done - x.done), n = books.filter(b => b.readAt && b.last && b.pages && !b.done).sort((x, y) => y.readAt - x.readAt)[0];
+  return `<div class="page" data-k="lib"><div class="head"><h1>Library</h1><div class="row">${ib("look", "appearance", "Appearance")}${window.Account?.ready ? ib("user", "account", "Account") : ""}${ib("plus", "add", "Add a book")}</div></div>
+  ${n ? `<a class="now" data-k="now" style="${tint(n)}" href="#read-${esc(n.id)}">${cover(n)}<div><small>Continue reading</small><b>${esc(n.title)}</b><small>${esc(n.author)}</small><div class="track"><i style="width:${Math.round(Math.min(1, n.last / n.pages) * 100)}%"></i></div><small>Page ${Number(n.last)} of ${Number(n.pages)}</small></div></a>` : ""}
   ${activity.strip()}
-  <ul class="shelf" data-k="shelf">${books.map(b => `<li data-k="${esc(b.id)}"><a href="${esc(door(b))}">${cover(b)}<b>${esc(b.title)}</b><small>${esc(b.author)}${b.done ? `${b.author ? "<br>" : ""}Finished` : ""}</small></a><span class="opt">${ib("more", "menu", "Options for " + esc(b.title), `data-b="${esc(b.id)}"`)}</span></li>`).join("")}</ul></div>`;
+  <ul class="shelf" data-k="shelf">${open.map(b => `<li data-k="${esc(b.id)}"><a href="${esc(door(b))}"><div class="tile" style="${tint(b)}">${cover(b)}</div><b>${esc(b.title)}</b><small>${esc(b.author)}</small></a><span class="opt">${ib("more", "menu", "Options for " + esc(b.title), `data-b="${esc(b.id)}"`)}</span></li>`).join("")}</ul>
+  <section class="done" data-k="done"><div class="cap"><h2>Finished</h2><small>${done.length ? plural(done.length, "book") : ""}</small></div>
+  <ul class="case">${done.map(b => `<li data-k="f${esc(b.id)}"><button data-a="menu" data-b="${esc(b.id)}" aria-label="${esc(b.title)}, finished" title="${esc(b.title)}">${cover(b)}</button></li>`).join("") || `<li class="empty" data-k="none">When you finish a book, tap its ••• and choose Mark as finished. It will stand here.</li>`}</ul></section></div>`;
 }
 function startView() {
   const l = (y, w) => `<rect x="42" y="${y}" width="${w}" height="5" rx="2.5" fill="var(--dim)" opacity=".5"/>`, m = (y, w, c) => `<rect x="37" y="${y - 6}" width="${w}" height="17" rx="4" fill="var(--${c})"/>`;
   return `<div class="start" data-k="start"><svg class="art" viewBox="0 0 210 250" aria-hidden="true"><rect x="30" y="14" width="164" height="224" rx="8" fill="var(--fill)" transform="rotate(5 110 125)"/><rect x="18" y="12" width="166" height="226" rx="8" fill="var(--raise)" stroke="var(--line)" stroke-width="1.5"/>${m(74, 128, "yellow")}${m(94, 84, "yellow")}${m(154, 122, "blue")}<rect x="42" y="38" width="66" height="9" rx="4" fill="var(--ink)"/>${l(74, 118)}${l(94, 110)}${l(114, 118)}${l(134, 96)}${l(154, 112)}${l(174, 118)}${l(194, 70)}</svg>
   <h1>Read, mark, remember</h1><p class="dim">Add a PDF to read and highlight it here. Highlights already in it come along, sorted by chapter.</p>
-  <div class="btns"><button class="solid" data-a="pick">Add a PDF</button>${window.Account?.ready ? `<button data-a="account">${window.Account.email ? "Account" : "Sign in"}</button>` : ""}<button data-a="paste">Paste highlights</button><button data-a="restore">Restore a backup</button></div>
+  <div class="btns"><button class="solid" data-a="pick">Add a PDF</button>${window.Account?.ready ? `<button data-a="account">${window.Account.email ? "Account" : "Sign in"}</button>` : ""}<button data-a="paste">Paste highlights</button><button data-a="restore">Restore a backup</button><button class="plain" data-a="appearance">${ic("look")}Choose your colour</button></div>
   <details><summary>Coming from Apple Books?</summary><ol><li>On iPhone or iPad, open the PDF in Books, tap Share, then Save to Files.</li><li>On a Mac, highlighted PDFs open in Preview. Save there and use that file.</li><li>For store books and EPUBs, copy highlights in Books and paste them here.</li></ol></details>
   <p class="small" style="margin-top:18px">Highlights and notes are private to you. ${window.Account?.email ? "Your library is saved to your account." : window.LOCAL ? (window.Account.ready ? "Sign in to keep your library on every device. Until then it stays on this one." : "Everything stays on this device, so back up your library now and then.") : "PDFs are uploaded to this app so you can read on any device. If you share the app, people you share it with may be able to open them."}</p></div>`;
 }
@@ -552,11 +577,18 @@ async function sendFile(file) {
 }
 function bookMenu(bid) {
   const b = bookOf(bid), x = `data-b="${esc(bid)}"`, row = (a, i, t, c = "") => `<button data-a="${a}" ${x}${c}>${ic(i)}${t}</button>`;
-  dialog(`<div class="sheethead bookbit">${cover(b)}<div><h2 id="dlg-h">${esc(b.title)}</h2>${b.author ? `<small>${esc(b.author)}</small>` : ""}</div>${ib("close", "close", "Close")}</div>
-  <div class="menu">${location.hash === "#book-" + bid ? "" : row("tobook", "mark", "Highlights and notes")}${row("rename", "edit", "Rename")}${row("share", "out", "Share")}${row("finish", "tick", b.done ? "Mark as not finished" : "Mark as finished")}</div>
+  dialog(`<div class="sheethead bookbit">${cover(b)}<div><h2 id="dlg-h">${esc(b.title)}</h2>${b.author || b.done ? `<small>${esc(b.author)}${b.done ? `${b.author ? "<br>" : ""}Finished ${esc(new Date(b.done).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }))}` : ""}</small>` : ""}</div>${ib("close", "close", "Close")}</div>
+  <div class="menu">${b.done && !location.hash.startsWith("#book-") ? row("again", "open", "Open book") : ""}${location.hash === "#book-" + bid ? "" : row("tobook", "mark", "Highlights and notes")}${row("rename", "edit", "Rename")}${row("share", "out", "Share")}${row("finish", "tick", b.done ? "Mark as not finished" : "Mark as finished")}</div>
   <div class="menu more">${row("paste", "quote", "Add highlights")}${row("edit", "books", "Edit chapters")}${row("attach", "file", "Import a newer PDF")}</div>
   <div class="menu more">${row("remove", "bin", "Delete", ' style="color:var(--red)"')}</div>`);
 }
+// Light or dark belongs to the device; the colour is saved with the library, so it follows the reader.
+function appearance() {
+  const own = Look.tone[0] === "#";
+  dialog(`<div class="sheethead"><h2 id="dlg-h">Appearance</h2>${ib("close", "close", "Close")}</div><div class="seg" role="group" aria-label="Light or dark">${[["auto", "Automatic"], ["light", "Light"], ["dark", "Dark"]].map(([t, n]) => `<button data-a="theme" data-t="${t}" aria-pressed="${Look.theme === t}">${n}</button>`).join("")}</div>
+  <p class="small">Automatic follows your device’s setting.</p><div><h3 style="margin-bottom:6px">Colour</h3><div class="tones" role="group" aria-label="Colour">${Look.TONES.map(([id, n, c]) => `<button data-a="tone" data-t="${id}" aria-pressed="${Look.tone === id}"><i style="--c:${c}"></i>${n}</button>`).join("")}<label class="${own ? "on" : ""}"><i${own ? ` style="background:${Look.tone}"` : ""}></i>Your own<input type="color" id="own" aria-label="Pick your own colour" value="${Look.hex()}"></label></div></div>`);
+}
+function setTone(t) { Look.setTone(t); save("prefs", "me", { tone: t }, 400); render(); }
 function deleteDialog(bid) {
   const b = bookOf(bid);
   dialog(`<h2 id="dlg-h">Delete this book?</h2><p>${esc(b.title)}, its ${plural(ofBook(bid).length, "highlight")}, all your notes on it and its PDF will be deleted${window.Account?.email ? " from all your devices" : ""}. Your reading time and streak stay. This can’t be undone.</p><div class="end"><button data-a="close">Keep it</button><button class="solid" id="b-yes">Delete book</button></div>`);
@@ -685,7 +717,7 @@ const acts = {
   mode: () => { reader.clear(); modeSheet(); }, sound: d => { hear(d.s); modeSheet(); },
   startmode: () => { hear(S.sound || local("mp-sound") || "rain"); S.mode = { from: activity.secsToday() }; S.panel = null; $("r-mode").setAttribute("aria-pressed", "true"); shut(); render(); reader.bare(true); },
   endmode: () => { endMode(); shut(); reader.bare(false); },
-  pick: () => { shut(); S.into = null; $("file").click(); }, paste: d => S.ready && pasteDialog(d.b), edit: d => editDialog(d.b), rename: d => renameDialog(d.b), share: d => shareDialog(d.b), remove: d => deleteDialog(d.b), tobook: d => { shut(); location.hash = "book-" + d.b; },
+  pick: () => { shut(); S.into = null; $("file").click(); }, paste: d => S.ready && pasteDialog(d.b), edit: d => editDialog(d.b), rename: d => renameDialog(d.b), share: d => shareDialog(d.b), remove: d => deleteDialog(d.b), appearance, theme: d => { Look.setTheme(d.t); appearance(); }, tone: d => { setTone(d.t); appearance(); }, again: d => { shut(); location.hash = door(bookOf(d.b)).slice(1); }, tobook: d => { shut(); location.hash = "book-" + d.b; },
   finish: d => { const was = data.books.get(d.b).done || 0, set = n => { save("books", d.b, { done: n }); render(); }; shut(); set(was ? 0 : Date.now()); toast(was ? "Marked as not finished." : "Marked as finished.", () => set(was)); }, export: d => exportDialog(bookOf(d.b)), close: () => dlg.close(),
   open: d => { if (String(getSelection())) return; S.open = d.id; S.edit = null; render(); }, shut: () => { S.open = null; S.edit = null; render(); },
   goto: d => $("ch-" + d.c)?.scrollIntoView({ behavior: calm() ? "auto" : "smooth" }),
@@ -716,7 +748,8 @@ const acts = {
 document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled) acts[b.dataset.a](b.dataset); });
 document.addEventListener("input", e => {
   const d = e.target.dataset, v = e.target.value;
-  if (e.target.id === "vol") { Sounds.volume = v / 100; local("mp-volume", v / 100); }
+  if (e.target.id === "own") { setTone(v); const l = e.target.parentNode; l.className = "on"; l.firstChild.style.background = v; for (const b of l.parentNode.querySelectorAll("button")) b.setAttribute("aria-pressed", "false"); }
+  else if (e.target.id === "vol") { Sounds.volume = v / 100; local("mp-volume", v / 100); }
   else if (e.target.id === "find") { S.q = v; render(); }
   else if (d.in === "note" || d.in === "text") { save("marks", d.id, { b: findHl(d.id).b, [d.in]: v }, 700); render(); }
   else if (d.in === "cnote") { save("cnotes", d.id, { b: d.b, ch: d.c, text: v }, 700); render(); }
