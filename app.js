@@ -191,8 +191,8 @@ function libraryView() {
   if (!books.length) return startView();
   const open = books.filter(b => !b.done), n = books.filter(b => b.readAt && b.last && b.pages && !b.done).sort((x, y) => y.readAt - x.readAt)[0];
   return `<div class="page" data-k="lib"><div class="head"><h1>Library</h1><div class="row">${ib("look", "appearance", "Appearance")}${window.Account?.ready ? ib("user", "account", "Account") : ""}${ib("plus", "add", "Add a book")}</div></div>
-  ${n ? `<a class="now" data-k="now" style="${tint(n)}" href="#read-${esc(n.id)}">${cover(n)}<div><small>Continue reading</small><b>${esc(n.title)}</b><small>${esc(n.author)}</small><div class="track"><i style="width:${Math.round(Math.min(1, n.last / n.pages) * 100)}%"></i></div><small>Page ${Number(n.last)} of ${Number(n.pages)}</small></div></a>` : ""}
-  ${activity.strip()}
+  <div class="top" data-k="top">${n ? `<a class="now" data-k="now" style="${tint(n)}" href="#read-${esc(n.id)}">${cover(n)}<div><small>Continue reading</small><b>${esc(n.title)}</b><small>${esc(n.author)}</small><div class="track"><i style="width:${Math.round(Math.min(1, n.last / n.pages) * 100)}%"></i></div><small>Page ${Number(n.last)} of ${Number(n.pages)}</small></div></a>` : ""}
+  ${activity.strip()}</div>
   <ul class="shelf" data-k="shelf">${open.map(b => `<li data-k="${esc(b.id)}"><a href="${esc(door(b))}"><div class="tile" style="${tint(b)}">${cover(b)}</div><b>${esc(b.title)}</b><small>${esc(b.author)}</small></a><span class="opt">${ib("more", "menu", "Options for " + esc(b.title), `data-b="${esc(b.id)}"`)}</span></li>`).join("")}</ul>
   ${shelf("Finished")}</div>`;
 }

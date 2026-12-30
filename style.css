@@ -184,11 +184,15 @@ body.reading{overflow:hidden}
 #r-panel .seg{flex:1}#r-panel h2{margin:10px 0 4px;font-size:22px}#r-panel .q{font-size:16px;line-height:1.6}
 .toc{display:grid;margin-top:2px}.toc button{background:none;border-radius:0;justify-content:space-between;text-align:left;padding:13px 0;border-bottom:1px solid var(--line);font-weight:400;line-height:1.35}.toc [aria-current]{font-weight:700}.toc span:last-child{color:var(--dim);font-variant-numeric:tabular-nums}
 @media(min-width:700px){
-.page{padding:48px 40px 130px}h1{font-size:42px}.now{max-width:560px;grid-template-columns:130px minmax(0,1fr)}.shelf{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:40px 32px}
+.page{padding:48px 40px 130px}h1{font-size:42px}.now{grid-template-columns:130px minmax(0,1fr)}.shelf{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:40px 32px}
 .bookhead{grid-template-columns:110px minmax(0,1fr);gap:26px}.bookhead h1{font-size:34px}.two{grid-template-columns:1fr 1fr}
 dialog{width:min(600px,calc(100vw - 40px));margin:auto;border-radius:24px}dialog[open]{animation:in .22s ease-out}.in{padding:26px}
 #r-pages{padding-top:78px}}
-@media(min-width:700px){.now,.streak{max-width:560px}.stats{grid-template-columns:repeat(4,minmax(0,1fr))}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.tiles button{flex-direction:column;text-align:center;justify-content:center}.cal{gap:16px 18px}.year{gap:12px}}
+@media(min-width:700px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.tiles button{flex-direction:column;text-align:center;justify-content:center}.cal{gap:16px 18px}.year{gap:12px}}
+/* On a laptop the two cards share the full width, and the books below keep to the same columns. */
+@media(min-width:820px){.top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-bottom:40px}.top>*{margin:0}.top>:only-child{grid-column:1/-1}.shelf{grid-template-columns:repeat(4,minmax(0,1fr));gap:40px 24px}
+.streak{align-content:space-evenly;padding:18px 24px}.streak b{font-size:23px}.now+.streak .wk{font-size:14px}.now+.streak .wk i{width:28px;height:28px}}
+@media(min-width:1000px){.shelf{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(min-width:900px){#r-scrim{display:none!important}#r-panel{position:static;width:380px;height:auto;border-radius:0;border-left:1px solid var(--line);animation:none;flex:none}}
 @media(prefers-reduced-motion:reduce){*,::backdrop{animation:none!important;transition:none!important}}
 
