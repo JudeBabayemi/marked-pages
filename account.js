@@ -2,7 +2,7 @@
 // The device's copy is always the one the app reads. sync() sends queued changes, then fetches what changed elsewhere.
 window.Account = (() => {
   const { url, key } = window.SYNC || {}, ready = !!(url && key), S = Store, KEY = "mp-session", SITE = location.origin + location.pathname;
-  let me = null, state = "", last = 0, ui = null, uploads = 0, big = new Set(), hello = "";
+  let back = null, failed = false, me = null, state = "", last = 0, ui = null, uploads = 0, big = new Set(), hello = "";
   try { me = JSON.parse(localStorage.getItem(KEY)); } catch { }
   const keep = s => { me = s; try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY); } catch { } };
   const claims = t => { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return {}; } };
@@ -147,24 +147,32 @@ window.Account = (() => {
   const el = id => document.getElementById(id), head = t => `<div class="sheethead"><h2 id="dlg-h">${t}</h2>${ui.ib("close", "close", "Close")}</div>`;
   const form = (html, run) => { ui.dialog(html); const f = el("acc-f"); f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector(".solid"); b.disabled = true; el("acc-e").textContent = ""; try { await run(); } catch (x) { if (el("acc-e")) el("acc-e").textContent = x.say || why(x); } b.disabled = false; }; };
   const mail = v => `<label class="fld">Email<input id="acc-m" type="email" autocomplete="email" autocapitalize="off" required value="${ui.esc(v || "")}"></label>`, err = `<p id="acc-e" class="red" role="alert"></p>`;
+  // Google and Apple: each button shows only once that provider is switched on in Supabase.
+  const G = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.6h12.4a10.60 10.60 0 0 1-4.60 7v5.8h7.5c4.3-4 6.8-9.90 6.8-16.9z"/><path fill="#34A853" d="M24 47c6.20 0 11.4-2.10 15.3-5.6l-7.5-5.8c-2.10 1.4-4.70 2.2-7.80 2.2-6 0-11-4-12.8-9.5H3.5v6A23 23 0 0 0 24 47z"/><path fill="#FBBC05" d="M11.20 28.3a13.80 13.80 0 0 1 0-8.7v-6H3.5a23 23 0 0 0 0 20.7z"/><path fill="#EA4335" d="M24 10.2c3.40 0 6.40 1.20 8.80 3.4l6.6-6.6A23 23 0 0 0 3.50 13.7l7.70 6c1.8-5.50 6.8-9.50 12.8-9.5z"/></svg>`;
+  let on = {}; try { on = JSON.parse(localStorage.getItem("mp-ways")) || {}; } catch { }
+  async function ways() {
+    const draw = () => { const w = el("acc-ways"), l = [["google", "Google", G], ["apple", "Apple", ""]].filter(p => on[p[0]]); if (!w) return; w.hidden = !l.length; w.innerHTML = l.map(([id, n, i]) => `<button type="button" data-way="${id}">${i}Continue with ${n}</button>`).join("") + `<p class="small">or use your email</p>`; w.onclick = e => { const b = e.target.closest("[data-way]"); if (b) location.href = url.replace(/\/+$/, "") + "/auth/v1/authorize?provider=" + b.dataset.way + "&redirect_to=" + encodeURIComponent(SITE); }; };
+    draw();
+    try { const r = await raw("/auth/v1/settings", { method: "GET" }); if (!r.ok) return; const x = (await r.json()).external || {}; on = { google: !!x.google, apple: !!x.apple }; localStorage.setItem("mp-ways", JSON.stringify(on)); draw(); } catch { }
+  }
   async function enter(s) {
     await S.loaded;
     if (S.meta.owner && S.meta.owner !== s.uid) throw { say: "This device holds the library of " + (S.meta.email || "another account") + ". Sign in with that account, then sign out, to switch." };
     keep(s); big.clear(); ui.dialog(`${head("Signed in")}<p>Getting your library…</p>`); await sync(); ui.shut(); ui.redraw(); ui.toast(state === "ok" ? "Signed in. Your library is up to date." : words());
   }
   function signIn(v) {
-    form(`${head("Sign in")}<p class="dim">${me?.out ? "Your sign-in has ended. Sign in again to keep saving." : "Keep your books, notes and streak on every device."}</p><form id="acc-f" class="in-f">${mail(v || me?.email)}<label class="fld">Password<input id="acc-p" type="password" autocomplete="current-password" required></label>${err}<button class="solid">Sign in</button></form><div class="row"><button id="acc-new">Create an account</button><button class="plain" id="acc-lost">Forgot password?</button></div>`,
+    form(`${head("Sign in")}<p class="dim">${me?.out ? "Your sign-in has ended. Sign in again to keep saving." : "Keep your books, notes and streak on every device."}</p><div id="acc-ways" class="in-f" hidden></div><form id="acc-f" class="in-f">${mail(v || me?.email)}<label class="fld">Password<input id="acc-p" type="password" autocomplete="current-password" required></label>${err}<button class="solid">Sign in</button></form><div class="row"><button id="acc-new">Create an account</button><button class="plain" id="acc-lost">Forgot password?</button></div>`,
       async () => enter(session(await auth("/token?grant_type=password", { email: el("acc-m").value.trim(), password: el("acc-p").value }))));
-    el("acc-new").onclick = () => signUp(el("acc-m").value); el("acc-lost").onclick = () => lost(el("acc-m").value);
+    ways(); el("acc-new").onclick = () => signUp(el("acc-m").value); el("acc-lost").onclick = () => lost(el("acc-m").value);
   }
   function signUp(v) {
-    form(`${head("Create an account")}<p class="dim">${ui.books() ? "What’s already on this device will be added to it." : "Then sign in with it on each of your devices."}</p><form id="acc-f" class="in-f">${mail(v)}<label class="fld">Password<input id="acc-p" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters</small></label>${err}<button class="solid">Create account</button></form><button class="plain" id="acc-in">I already have an account</button>`, async () => {
+    form(`${head("Create an account")}<p class="dim">${ui.books() ? "What’s already on this device will be added to it." : "Then sign in with it on each of your devices."}</p><div id="acc-ways" class="in-f" hidden></div><form id="acc-f" class="in-f">${mail(v)}<label class="fld">Password<input id="acc-p" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters</small></label>${err}<button class="solid">Create account</button></form><button class="plain" id="acc-in">I already have an account</button>`, async () => {
       const m = el("acc-m").value.trim(), r = await auth("/signup?redirect_to=" + encodeURIComponent(SITE), { email: m, password: el("acc-p").value });
       if (r.access_token) return enter(session(r));
       if (r.identities && !r.identities.length) throw { code: "user_already_exists" };
       ui.dialog(`${head("Check your email")}<p>We sent a link to <b>${ui.esc(m)}</b>. Open it, then come back here and sign in.</p><button class="solid" id="acc-in">I’ve opened the link</button>`); el("acc-in").onclick = () => signIn(m);
     });
-    el("acc-in").onclick = () => signIn(el("acc-m").value);
+    ways(); el("acc-in").onclick = () => signIn(el("acc-m").value);
   }
   function lost(v) {
     form(`${head("Reset your password")}<form id="acc-f" class="in-f">${mail(v)}${err}<button class="solid">Email me a link</button></form>`, async () => { const m = el("acc-m").value.trim(); await auth("/recover?redirect_to=" + encodeURIComponent(SITE), { email: m }); ui.dialog(`${head("Check your email")}<p>If <b>${ui.esc(m)}</b> has an account, a link is on its way. It lets you choose a new password.</p>`); });
@@ -185,19 +193,19 @@ window.Account = (() => {
       };
     };
   }
-  function open(tools) { ui = tools; if (hello === "recovery") { hello = ""; return fresh(); } me && !me.out ? (home(), sync()) : signIn(); }
+  function open(tools) { ui = tools; if (hello === "recovery") { hello = ""; return fresh(); } if (back) { const s = back; back = null; return enter(s).catch(e => ui.dialog(`${head("Not signed in")}<p>${ui.esc(e.say || why(e))}</p>`)); } if (failed) { failed = false; return ui.dialog(`${head("Not signed in")}<p>That sign-in or email link didn’t work, or has expired. Try again.</p><button class="solid" data-a="account">Try again</button>`); } me && !me.out ? (home(), sync()) : signIn(); }
 
   /* ---------- Start ---------- */
   if (ready) {
     // Links in the account emails come back here with a session, or an error, after the #.
     const h = new URLSearchParams(location.hash.slice(1));
-    if (h.get("access_token") || h.get("error_code")) {
+    if (h.get("access_token") || h.get("error_code") || h.get("error")) {
       history.replaceState(null, "", SITE);
       const show = () => { const b = document.querySelector("[data-a=account]"); if (!b) return setTimeout(show, 300); b.click(); };
       if (h.get("access_token")) {
         const s = session({ access_token: h.get("access_token"), refresh_token: h.get("refresh_token"), expires_in: h.get("expires_in") });
-        S.loaded.then(() => { if (!S.meta.owner || S.meta.owner === s.uid) { keep(s); hello = h.get("type"); if (hello === "recovery") show(); else sync(); } });
-      } else show();
+        S.loaded.then(() => { if (h.get("type") === "recovery" && (!S.meta.owner || S.meta.owner === s.uid)) { keep(s); hello = "recovery"; } else back = s; show(); });
+      } else { failed = true; show(); }
     }
     S.onwrite = () => soon(1500);
     document.addEventListener("visibilitychange", () => document.hidden ? S.out.size && sync() : sync());
