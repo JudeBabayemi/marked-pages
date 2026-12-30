@@ -9,13 +9,14 @@ const Reader = api => {
   const narrow = () => pane.clientWidth < 700;
   // Layouts: "scroll" is one long column; "slide" puts pages side by side to swipe; "single" shows one page at a time.
   let layout = "scroll";
-  const paged = () => layout !== "scroll", sizeKey = () => paged() ? "mp-size-page" : "mp-size";
-  function recall() { zoom = 1; auto = true; try { const z = Number(localStorage.getItem(sizeKey())); if (z) { zoom = Math.min(3, Math.max(.5, z)); auto = false; } } catch { } }
+  const paged = () => layout !== "scroll", sizeKey = () => "mp-size-page";
+  // The column always fits the width of the screen; pinching zooms it. Only the paged layouts have a size setting.
+  function recall() { zoom = 1; auto = true; if (paged()) try { const z = Number(localStorage.getItem(sizeKey())); if (z) { zoom = Math.min(3, Math.max(.5, z)); auto = false; } } catch { } }
   try { const l = localStorage.getItem("mp-layout"); if (l === "slide" || l === "single") layout = l; } catch { }
   recall();
-  // On a phone the PDF's own margins waste half the screen, so by default the text column fills the width.
+  // In the paged layouts on a phone, the text fills the width, without the PDF's own margins.
   function size() {
-    const W = pane.clientWidth, base = Math.min(W - (narrow() ? 0 : 64), 860), t = auto && narrow() && R?.span;
+    const W = pane.clientWidth, base = Math.min(W - (narrow() ? 0 : 64), 860), t = paged() && auto && narrow() && R?.span;
     if (auto) zoom = t ? Math.min(1.7, Math.max(1, .92 / (t[1] - t[0]))) : 1;
     const w = Math.round(base * zoom);
     pane.classList.toggle("fit", !!auto);
@@ -32,7 +33,6 @@ const Reader = api => {
     }
     for (const p of R?.pages || []) p.el.style.width = p.el.style.marginLeft = "";
     pane.style.setProperty("--w", w + "px");
-    if (t) pane.scrollLeft = (t[0] + t[1]) / 2 * w - W / 2;
   }
   function dress() { root.classList.remove("cream", "night"); if (paper !== "white") root.classList.add(paper); }
   function close() {
@@ -218,7 +218,7 @@ const Reader = api => {
   }
   pane.addEventListener("scroll", () => { if (performance.now() - handAt < REST) handAt = performance.now(); tick ||= requestAnimationFrame(where); });
   function setZoom(z) {
-    if (!R?.pages.length) return;
+    if (!R?.pages.length || !paged()) return;
     if (z) { auto = false; zoom = Math.min(3, Math.max(.5, z)); keep(sizeKey(), zoom); } else { auto = true; keep(sizeKey(), null); }
     fit();
   }
@@ -238,6 +238,8 @@ const Reader = api => {
     const p = R.pages[(R.at || 1) - 1];
     size(); scrollTo(p, 0); R.watch();
   }
+  // While pinched in, the page can be dragged in every direction.
+  window.visualViewport?.addEventListener("resize", () => pane.classList.toggle("pinched", visualViewport.scale > 1.02));
   let was = "";
   const resize = new ResizeObserver(() => { const k = pane.clientWidth + (paged() ? "x" + pane.clientHeight : ""); if (k !== was) { was = k; fit(); } });
   resize.observe(pane);

@@ -147,7 +147,7 @@ body.reading{overflow:hidden}
 #reader{position:fixed;inset:0;z-index:5;display:flex;background:var(--desk);animation:fade .25s}
 #r-stage{flex:1;position:relative;overflow:hidden}
 #r-pane{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;outline:none}
-#r-pane.fit{overflow-x:hidden;touch-action:pan-y}
+#r-pane.fit{overflow-x:hidden;touch-action:pan-y pinch-zoom}#r-pane.pinched{touch-action:auto!important}
 .bar{position:absolute;left:0;right:0;z-index:2;display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);transition:transform .28s,opacity .28s}
 .bar .ic{background:none}#r-top{top:0}#r-bottom{bottom:0;padding-block:10px 14px}
 #reader.night{color-scheme:dark;color:var(--ink)}.cream .bar{background:#f8f0dde6;--dim:#6f6654;--ink:#2a2418;color:var(--ink)}
@@ -161,7 +161,7 @@ body.reading{overflow:hidden}
 .pg canvas{width:100%;height:100%;display:block;pointer-events:none}
 .slot{display:contents}.turn{display:none;position:absolute;z-index:1;top:50%;margin-top:-22px}#r-prev{left:14px}#r-next{right:14px}
 .slide #r-pane,.single #r-pane{overflow:hidden}.slide #r-pages,.single #r-pages{padding:0;height:100%;width:100%}
-.slide #r-pane{overflow-x:auto;scroll-snap-type:x mandatory;touch-action:pan-x pan-y;scrollbar-width:none}.slide #r-pane::-webkit-scrollbar{display:none}.slide #r-pages{display:flex}
+.slide #r-pane{overflow-x:auto;scroll-snap-type:x mandatory;touch-action:pan-x pan-y pinch-zoom;scrollbar-width:none}.slide #r-pane::-webkit-scrollbar{display:none}.slide #r-pages{display:flex}
 .slide .slot,.single .slot{display:flex;flex:0 0 100%;width:100%;height:100%;overflow:auto;scroll-snap-align:start;scroll-snap-stop:always;overscroll-behavior-y:contain}.slide .fit .slot,.single .fit .slot{overflow-x:hidden}
 .slide .pg,.single .pg{flex:none;height:max-content;margin-block:auto}.single #r-pages{position:relative}.single .slot{position:absolute;inset:0;visibility:hidden}.single .slot.shown{visibility:visible;animation:fade .2s}
 @media(min-width:700px){.slide .slot,.single .slot{padding-block:66px 84px}.slide .turn,.single .turn{display:inline-flex}}
