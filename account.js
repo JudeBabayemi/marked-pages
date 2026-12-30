@@ -107,7 +107,7 @@ window.Account = (() => {
     if (running) { again = true; return running; }
     return running = (async () => {
       set("busy");
-      try { await S.loaded; await link(); do { again = false; await push(); await pull(); await sendPdfs(); } while (again || S.out.size); last = Date.now(); set("ok"); }
+      try { await S.loaded; await link(); do { again = false; await push(); await pull(); await empty(); await sendPdfs(); } while (again || S.out.size); last = Date.now(); set("ok"); }
       catch (e) { set(e.code === "offline" ? "offline" : e.code === "expired" ? "expired" : "trouble"); if (!["offline", "expired"].includes(e.code)) console.error("Sync:", e.status || "", e.message || e); }
       finally { running = null; }
     })();
@@ -118,6 +118,15 @@ window.Account = (() => {
 
   /* ---------- PDFs ---------- */
   const spot = id => "/storage/v1/object/pdfs/" + me.uid + "/" + id;
+  // PDFs waiting to be deleted from the account: kept until the server confirms, so deleting offline works too.
+  const bin = l => { if (l) try { localStorage.setItem("mp-bin", JSON.stringify([...new Set(l)])); } catch { } try { return JSON.parse(localStorage.getItem("mp-bin")) || []; } catch { return []; } };
+  async function empty() {
+    for (const id of bin()) {
+      const r = await call(spot(id), { method: "DELETE" });
+      if (!r.ok && r.status !== 404 && r.status !== 400) throw { code: "server", status: r.status, message: "PDF delete" };
+      bin(bin().filter(x => x !== id));
+    }
+  }
   const assets = {
     async upload(file) {
       if (!me || me.out) throw { code: "signed_out" };
@@ -129,7 +138,7 @@ window.Account = (() => {
         return { id };
       } finally { setTimeout(() => uploads--, 0); }
     },
-    async delete(id) { if (me && !me.out && /^[\w-]+$/.test(id)) await call(spot(id), { method: "DELETE" }).catch(() => { }); }
+    async delete(id) { if (!S.meta.owner || !/^[\w-]+$/.test(id)) return; bin([...bin(), id]); await empty().catch(() => { }); }
   };
   async function pdf(id) {
     const r = await call(spot(id).replace("/object/", "/object/authenticated/"), { method: "GET" });
@@ -161,12 +170,12 @@ window.Account = (() => {
     keep(s); big.clear(); ui.dialog(`${head("Signed in")}<p>Getting your library…</p>`); await sync(); ui.shut(); ui.redraw(); ui.toast(state === "ok" ? "Signed in. Your library is up to date." : words());
   }
   function signIn(v) {
-    form(`${head("Sign in")}<p class="dim">${me?.out ? "Your sign-in has ended. Sign in again to keep saving." : "Keep your books, notes and streak on every device."}</p><div id="acc-ways" class="in-f" hidden></div><form id="acc-f" class="in-f">${mail(v || me?.email)}<label class="fld">Password<input id="acc-p" type="password" autocomplete="current-password" required></label>${err}<button class="solid">Sign in</button></form><div class="row"><button id="acc-new">Create an account</button><button class="plain" id="acc-lost">Forgot password?</button></div>`,
+    form(`${head("Sign in")}<p class="dim">${me?.out ? "Your sign-in has ended. Sign in again to keep saving." : "Keep your books, notes and streak on every device."}</p><div id="acc-ways" class="in-f" hidden></div><form id="acc-f" class="in-f">${mail(v || me?.email)}<label class="fld">Password<input id="acc-p" type="password" autocomplete="current-password" required></label>${err}<button class="solid">Sign in</button></form><div class="row"><button id="acc-new">Create an account</button><button class="plain" id="acc-lost">Forgot password?</button></div><p class="small legal"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a><a href="terms.html" target="_blank" rel="noopener">Terms</a></p>`,
       async () => enter(session(await auth("/token?grant_type=password", { email: el("acc-m").value.trim(), password: el("acc-p").value }))));
     ways(); el("acc-new").onclick = () => signUp(el("acc-m").value); el("acc-lost").onclick = () => lost(el("acc-m").value);
   }
   function signUp(v) {
-    form(`${head("Create an account")}<p class="dim">${ui.books() ? "What’s already on this device will be added to it." : "Then sign in with it on each of your devices."}</p><div id="acc-ways" class="in-f" hidden></div><form id="acc-f" class="in-f">${mail(v)}<label class="fld">Password<input id="acc-p" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters</small></label>${err}<button class="solid">Create account</button></form><button class="plain" id="acc-in">I already have an account</button>`, async () => {
+    form(`${head("Create an account")}<p class="dim">${ui.books() ? "What’s already on this device will be added to it." : "Then sign in with it on each of your devices."}</p><div id="acc-ways" class="in-f" hidden></div><form id="acc-f" class="in-f">${mail(v)}<label class="fld">Password<input id="acc-p" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters</small></label>${err}<button class="solid">Create account</button></form><button class="plain" id="acc-in">I already have an account</button><p class="small legal"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a><a href="terms.html" target="_blank" rel="noopener">Terms</a></p>`, async () => {
       const m = el("acc-m").value.trim(), r = await auth("/signup?redirect_to=" + encodeURIComponent(SITE), { email: m, password: el("acc-p").value });
       if (r.access_token) return enter(session(r));
       if (r.identities && !r.identities.length) throw { code: "user_already_exists" };

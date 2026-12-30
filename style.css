@@ -163,7 +163,7 @@ dialog{width:min(600px,calc(100vw - 40px));margin:auto;border-radius:24px}dialog
 @media(prefers-reduced-motion:reduce){*,::backdrop{animation:none!important;transition:none!important}}
 
 /* web app edition */
-.in-f{display:grid;gap:14px}.in-f input{width:100%}#acc-e:empty{display:none}.head .row{gap:8px;flex-wrap:nowrap}
+.in-f{display:grid;gap:14px}.in-f input{width:100%}#acc-e:empty{display:none}.legal{display:flex;gap:20px}.legal a{padding-block:8px;text-decoration:underline;text-underline-offset:3px}.head .row{gap:8px;flex-wrap:nowrap}
 @supports not selector(:popover-open){#toast{display:none;z-index:50}#toast.open{display:flex}}
 @supports not (height:1dvh){dialog{max-height:88vh}}
 body{padding-top:env(safe-area-inset-top)}#tabs{bottom:calc(18px + env(safe-area-inset-bottom)/2)}.in{padding-bottom:calc(28px + env(safe-area-inset-bottom)/2)}
