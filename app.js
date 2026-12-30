@@ -121,7 +121,7 @@ function draw() {
   const mine = data.prefs.get("me")?.tone; if (mine && Look.valid(mine)) Look.setTone(mine);
   const hash = location.hash.slice(1), rd = hash.startsWith("read-") && bookOf(hash.slice(5)), bk = hash.startsWith("book-") && bookOf(hash.slice(5));
   $("main").hidden = !!rd; $("tabs").hidden = !!(rd || bk) || !data.books.size;
-  for (const [t, on] of [["library", hash !== "highlights" && hash !== "activity"], ["highlights", hash === "highlights"], ["activity", hash === "activity"]]) on ? $("tab-" + t).setAttribute("aria-current", "page") : $("tab-" + t).removeAttribute("aria-current");
+  for (const [t, on] of [["library", !["highlights", "finished", "activity"].includes(hash)], ["highlights", hash === "highlights"], ["finished", hash === "finished"], ["activity", hash === "activity"]]) on ? $("tab-" + t).setAttribute("aria-current", "page") : $("tab-" + t).removeAttribute("aria-current");
   document.body.style.cssText = bk ? tint(bk) : ""; document.body.classList.toggle("ofbook", !!bk);
   if (rd) {
     const h = S.target && findHl(S.target); S.target = null;
@@ -131,7 +131,7 @@ function draw() {
   } else {
     if (!$("reader").hidden) { voice.reset(); reader.close(); $("r-panel").replaceChildren(); }
     if (S.mode) endMode();
-    patch($("main"), bk ? bookView(bk) : hash === "highlights" && data.books.size ? allView() : hash === "activity" && data.books.size ? activity.view() : libraryView());
+    patch($("main"), bk ? bookView(bk) : hash === "highlights" && data.books.size ? allView() : hash === "finished" && data.books.size ? finishedView() : hash === "activity" && data.books.size ? activity.view() : libraryView());
   }
   drawSheet(); Look.bar();
 }
@@ -144,7 +144,7 @@ const ICON = {
   speak: "M4 10v4h3l5 4V6l-5 4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11", play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", prev: "M18 6l-8 6 8 6zM6 6v12", skip: "M6 6l8 6-8 6zM18 6v12", tune: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4",
   back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", flame: "M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 1.5-2 0-5 2-9.5z", chart: "M5 20v-7M12 20V5M19 20v-10", ears: "M4 18v-5a8 8 0 0 1 16 0v5M4 14h3v6H5.5A1.5 1.5 0 0 1 4 18.5zM20 14h-3v6h1.5a1.5 1.5 0 0 0 1.5-1.5z", plus: "M12 5v14M5 12h14", more: "M5 12h.01M12 12h.01M19 12h.01", close: "M6 6l12 12M18 6L6 18", list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   mark: "M4 20h7M14.5 4.5l5 5L10 19l-5.5.5.5-5.5z", books: "M5 4h4v16H5zM9 4h4v16H9zM14 5l3.8-1 4 15.5-3.8 1z", filter: "M4 7h16M7 12h10M10 17h4", note: "M5 5h14v10H11l-4 4v-4H5z",
-  tick: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.5l2.7 2.7L16 9.5", copy: "M9 9h11v11H9zM5 15H4V4h11v1", bin: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13", file: "M7 3h7l4 4v14H7zM14 3v4h4", quote: "M5 7h5v5c0 3-2 5-4 5M14 7h5v5c0 3-2 5-4 5", edit: "M4 20l1-4L16 5l3 3L8 19z", out: "M12 15V4M8 8l4-4 4 4M5 14v6h14v-6"
+  minus: "M5 12h14", tick: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.5l2.7 2.7L16 9.5", copy: "M9 9h11v11H9zM5 15H4V4h11v1", bin: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13", file: "M7 3h7l4 4v14H7zM14 3v4h4", quote: "M5 7h5v5c0 3-2 5-4 5M14 7h5v5c0 3-2 5-4 5", edit: "M4 20l1-4L16 5l3 3L8 19z", out: "M12 15V4M8 8l4-4 4 4M5 14v6h14v-6"
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 const ib = (icon, act, label, x = "") => `<button class="ic" data-a="${act}" aria-label="${label}" title="${label}" ${x}>${ic(icon)}</button>`;
@@ -179,16 +179,22 @@ function tint(b) {
 const door = b => (b.pdf || b.local || b.fp ? "#read-" : "#book-") + b.id;
 const recent = () => [...data.books.keys()].map(bookOf).sort((x, y) => Math.max(y.readAt || 0, y.at || 0) - Math.max(x.readAt || 0, x.at || 0));
 
+// Finished books, newest first, on their shelf: at the foot of the library and on a page of their own.
+function shelf(title) {
+  const done = recent().filter(b => b.done).sort((x, y) => y.done - x.done);
+  return `<section class="done" data-k="done"><div class="cap"><h2>${title}</h2><small>${done.length ? plural(done.length, "book") : ""}</small></div>
+  <ul class="case">${done.map(b => `<li data-k="f${esc(b.id)}"><button data-a="menu" data-b="${esc(b.id)}" aria-label="${esc(b.title)}, finished" title="${esc(b.title)}">${cover(b)}</button></li>`).join("") || `<li class="empty" data-k="none">When you finish a book, tap its ••• and choose Mark as finished. It will stand here.</li>`}</ul></section>`;
+}
+const finishedView = () => `<div class="page only" data-k="fin"><div class="head"><h1>Finished</h1></div>${shelf("")}</div>`;
 function libraryView() {
   const books = recent();
   if (!books.length) return startView();
-  const open = books.filter(b => !b.done), done = books.filter(b => b.done).sort((x, y) => y.done - x.done), n = books.filter(b => b.readAt && b.last && b.pages && !b.done).sort((x, y) => y.readAt - x.readAt)[0];
+  const open = books.filter(b => !b.done), n = books.filter(b => b.readAt && b.last && b.pages && !b.done).sort((x, y) => y.readAt - x.readAt)[0];
   return `<div class="page" data-k="lib"><div class="head"><h1>Library</h1><div class="row">${ib("look", "appearance", "Appearance")}${window.Account?.ready ? ib("user", "account", "Account") : ""}${ib("plus", "add", "Add a book")}</div></div>
   ${n ? `<a class="now" data-k="now" style="${tint(n)}" href="#read-${esc(n.id)}">${cover(n)}<div><small>Continue reading</small><b>${esc(n.title)}</b><small>${esc(n.author)}</small><div class="track"><i style="width:${Math.round(Math.min(1, n.last / n.pages) * 100)}%"></i></div><small>Page ${Number(n.last)} of ${Number(n.pages)}</small></div></a>` : ""}
   ${activity.strip()}
   <ul class="shelf" data-k="shelf">${open.map(b => `<li data-k="${esc(b.id)}"><a href="${esc(door(b))}"><div class="tile" style="${tint(b)}">${cover(b)}</div><b>${esc(b.title)}</b><small>${esc(b.author)}</small></a><span class="opt">${ib("more", "menu", "Options for " + esc(b.title), `data-b="${esc(b.id)}"`)}</span></li>`).join("")}</ul>
-  <section class="done" data-k="done"><div class="cap"><h2>Finished</h2><small>${done.length ? plural(done.length, "book") : ""}</small></div>
-  <ul class="case">${done.map(b => `<li data-k="f${esc(b.id)}"><button data-a="menu" data-b="${esc(b.id)}" aria-label="${esc(b.title)}, finished" title="${esc(b.title)}">${cover(b)}</button></li>`).join("") || `<li class="empty" data-k="none">When you finish a book, tap its ••• and choose Mark as finished. It will stand here.</li>`}</ul></section></div>`;
+  ${shelf("Finished")}</div>`;
 }
 function startView() {
   const l = (y, w) => `<rect x="42" y="${y}" width="${w}" height="5" rx="2.5" fill="var(--dim)" opacity=".5"/>`, m = (y, w, c) => `<rect x="37" y="${y - 6}" width="${w}" height="17" rx="4" fill="var(--${c})"/>`;
@@ -325,10 +331,10 @@ function dialog(html, close) { dlg.innerHTML = `<div class="in">${html}</div>`; 
 dlg.addEventListener("close", () => { if (dlg.open) return; const f = onClose; onClose = null; dlg.innerHTML = ""; f?.(); });
 const shut = () => { onClose = null; dlg.close(); };
 let tt;
-function toast(msg, undo) {
+function toast(msg, undo, label = "Undo") {
   const t = $("toast"), off = () => { t.classList.remove("open"); if (t.hidePopover) try { t.hidePopover(); } catch { } };
   off(); t.textContent = msg;
-  if (undo) { const b = document.createElement("button"); b.textContent = "Undo"; b.onclick = () => { undo(); off(); }; t.append(b); }
+  if (undo) { const b = document.createElement("button"); b.textContent = label; b.onclick = () => { undo(); off(); }; t.append(b); }
   t.classList.add("open"); t.showPopover?.(); clearTimeout(tt); tt = setTimeout(off, undo ? 8000 : 3500);
 }
 
@@ -454,6 +460,8 @@ async function loadPdf(b) {
 const swatches = (a, on, id = "") => COLOURS.map(c => `<button class="sw" style="--c:var(--${c})" data-a="${a}" data-id="${esc(id)}" data-c="${c}"${on ? ` aria-pressed="${on === c}"` : ""} aria-label="${on ? "Make it " + c : "Highlight in " + c}" title="${c}"></button>`).join("");
 reader = Reader({
   load: loadPdf, speaking: () => voice.playing, toast: m => toast(m), list: ofBook, moved: () => render(),
+  glided: on => { if (on && voice.on) voice.stop(); if (on || S.glided) voice.wake(on === "on"); S.glided = on; voiceBar(); if ($("pace")) { $("pace").value = reader.pace; $("pace-n").textContent = reader.pace; } },
+  ended: () => { const id = reader.id, b = bookOf(id); b && !b.done ? toast("You’ve reached the end.", () => { save("books", id, { done: Date.now() }); render(); setTimeout(() => toast("Marked as finished.")); }, "Mark as finished") : toast("You’ve reached the end."); },
   seen: (id, page) => save("books", id, { last: page, readAt: Date.now() }, 3000),
   menu: () => `<div class="row"><div class="sws">${swatches("mark")}</div><span class="sep"></span>${ib("note", "marknote", "Highlight and add note")}${ib("copy", "copysel", "Copy")}${ib("speak", "listenhere", "Listen from here")}</div>`,
   card: h => `<div class="row"><div class="sws">${swatches("repaint", h.c, h.id)}</div><span class="sep"></span>${ib("bin", "unmark", "Remove highlight", `data-id="${esc(h.id)}"`)}</div><textarea id="rn-${esc(h.id)}" data-in="note" data-id="${esc(h.id)}" aria-label="My note" placeholder="Add a note">${esc(h.note)}</textarea><div class="row acts"><button class="plain" data-a="visit" data-id="${esc(h.id)}">Look it up</button><button class="plain" data-a="done">Done</button></div>`,
@@ -658,8 +666,9 @@ const voice = Voice({
 });
 const RATES = [.8, 1, 1.2, 1.5];
 function voiceBar() {
-  const el = $("r-play"), v = voice.on && voice.voice(), go = voice.playing || voice.state === "starting"; el.hidden = !v;
-  document.body.classList.toggle("speaking", !!v);
+  const el = $("r-play"), v = voice.on && voice.voice(), go = voice.playing || voice.state === "starting", g = !v && reader.gliding; el.hidden = !v && !g;
+  document.body.classList.toggle("speaking", !!(v || g)); el.setAttribute("aria-label", g ? "Auto-scroll" : "Reading aloud");
+  if (g) patch(el, `${ib("minus", "slower", "Slower", reader.pace === 1 ? "disabled" : "")}<span class="n">Speed ${reader.pace}</span>${ib("plus", "faster", "Faster", reader.pace === 10 ? "disabled" : "")}${ib(g === "on" ? "pause" : "play", "gplay", g === "on" ? "Pause" : "Carry on")}${ib("close", "gstop", "Stop auto-scroll")}`);
   if (v) patch(el, `${ib("prev", "vskip", "Back a passage", 'data-n="-1"')}${ib(go ? "pause" : "play", "vplay", go ? "Pause" : "Play")}${ib("skip", "vskip", "Next passage", 'data-n="1"')}<span>${voice.hint ? "Turn on the sound button" : voice.state === "starting" ? "Starting…" : esc(v.src === "claude" ? voice.CLAUDE.find(c => c[0] === v.id)[1] : v.name)}</span>${ib("tune", "voice", "Voice and speed")}${ib("close", "vstop", "Stop reading aloud")}`);
   $("r-voice").setAttribute("aria-pressed", String(!!v));
   if ($("v-list")) patch($("v-list"), voiceList());
@@ -667,7 +676,7 @@ function voiceBar() {
 function voiceList() {
   const now = voice.voice(), pick = (src, id, name, more) => `<button data-a="vpick" data-src="${src}" data-id="${esc(id)}" aria-pressed="${!!now && now.src === src && now.id === id}"><b>${esc(name)}</b>${more ? `<small>${esc(more)}</small>` : ""}</button>`;
   const group = (title, rows, note = "") => rows.length ? `<section><h3>${title}</h3>${note ? `<p class="small">${note}</p>` : ""}<div class="tiles voices" role="group" aria-label="${title}">${rows.join("")}</div></section>` : "";
-  const mine = sex => voice.top(sex).map(x => pick("device", x.id, x.name, x.place)), f = mine("female"), m = mine("male"), o = f.length && m.length ? [] : mine("other");
+  const mine = sex => voice.top(sex).map(x => pick("device", x.id, x.name, x.place)), f = mine("female"), m = mine("male"), known = new Set(["female", "male"].flatMap(voice.top).map(x => x.place)), o = voice.top("other").filter(x => !(f.length && m.length) || !known.has(x.place)).map(x => pick("device", x.id, x.name, x.place));
   return (voice.claude ? group("Claude’s voices", voice.CLAUDE.map(([id, n]) => pick("claude", id, n)), "The most natural. Tap one to hear it.") : "") +
     group("Female", f, voice.claude ? "From this device" : "") + group("Male", m, voice.claude ? "From this device" : "") + group("Other voices", o) +
     (now ? `<section><h3>Speed</h3><div class="seg">${RATES.map(r => `<button data-a="vrate" data-r="${r}" aria-pressed="${voice.rate === r}">${r}×</button>`).join("")}</div></section>` : `<p class="dim">This browser has no voices to read with. Try opening the app in Safari or Chrome.</p>`);
@@ -680,7 +689,7 @@ function voiceSheet() {
 /* ---------- Reading time and reading mode ---------- */
 const activity = Activity({
   esc, ib, ic, cover, door, toast: m => toast(m), dialog: h => dialog(h), shut: () => shut(), render: () => render(),
-  listening: () => voice.playing, days: () => data.days, book: bookOf, goal: () => Number(data.prefs.get("me")?.goal) || 0, setGoal: n => save("prefs", "me", { goal: n }),
+  listening: () => voice.playing || reader.gliding === "on", days: () => data.days, book: bookOf, goal: () => Number(data.prefs.get("me")?.goal) || 0, setGoal: n => save("prefs", "me", { goal: n }),
   reading: () => S.ready && location.hash.startsWith("#read-") && reader.ok ? bookOf(reader.id) : null,
   // Saved every 20 seconds rather than after each one, and at once when the page is left.
   put(id, whole, patch) {
@@ -712,8 +721,9 @@ const small = () => { if (innerWidth < 900) S.panel = null; };
 const acts = {
   ...activity.acts,
   voice: () => { if (!reader.ok) return; reader.clear(); voiceSheet(); }, vpick: d => voice.choose(d.src, d.id), vrate: d => voice.setRate(Number(d.r)),
-  vstart: () => { voice.quiet(); voice.start(); shut(); }, vplay: () => voice.playing || voice.state === "starting" ? voice.pause() : voice.resume(), vskip: d => voice.skip(Number(d.n)), vstop: () => voice.stop(),
-  listenhere: () => { const at = reader.picked(); reader.clear(); if (at) voice.start(at); },
+  vstart: () => { reader.glide(false); voice.quiet(); voice.start(); shut(); }, vplay: () => voice.playing || voice.state === "starting" ? voice.pause() : voice.resume(), vskip: d => voice.skip(Number(d.n)), vstop: () => voice.stop(),
+  listenhere: () => { const at = reader.picked(); reader.clear(); if (at) { reader.glide(false); voice.start(at); } },
+  gstart: () => { shut(); reader.glide("on"); }, gplay: () => reader.glide(reader.gliding === "on" ? "paused" : "on"), gstop: () => { if (dlg.open) shut(); reader.glide(false); reader.bare(false); }, slower: () => { reader.pace--; }, faster: () => { reader.pace++; },
   mode: () => { reader.clear(); modeSheet(); }, sound: d => { hear(d.s); modeSheet(); },
   startmode: () => { hear(S.sound || local("mp-sound") || "rain"); S.mode = { from: activity.secsToday() }; S.panel = null; $("r-mode").setAttribute("aria-pressed", "true"); shut(); render(); reader.bare(true); },
   endmode: () => { endMode(); shut(); reader.bare(false); },
@@ -728,7 +738,7 @@ const acts = {
   unfilter: () => { S.colour = ""; S.noted = false; render(); },
   panel: d => { S.panel = S.panel === d.t && !d.keep ? null : d.t; reader.clear(); $("r-panel").scrollTop = 0; render(); }, unpanel: () => { S.panel = null; render(); },
   jump: d => { if (String(getSelection())) return; small(); S.target = d.id; render(); }, leap: d => { small(); render(); reader.toPos(Number(d.v)); },
-  looks: () => dialog(`<div class="sheethead"><h2 id="dlg-h">Page</h2>${ib("close", "close", "Close")}</div><div class="seg" role="group" aria-label="Page style">${[["scroll", "Scroll"], ["slide", "Slide"], ["single", "Single page"]].map(([l, n]) => `<button data-a="layout" data-l="${l}" aria-pressed="${reader.layout === l}">${n}</button>`).join("")}</div><p class="small">${{ scroll: "Pages run down in one long column.", slide: "Swipe sideways, or tap the edge of the page, to slide to the next one.", single: "One whole page at a time. Swipe or tap the edge of the page to turn it." }[reader.layout]}</p><div class="seg"><button data-a="zoom" data-f="0.85" aria-label="Smaller" style="font-size:15px">A</button><button data-a="fittext" aria-pressed="${reader.auto}">Fit</button><button data-a="zoom" data-f="1.18" aria-label="Larger" style="font-size:22px">A</button></div><div class="seg">${["white", "cream", "night"].map(p => `<button data-a="paper" data-p="${p}" aria-pressed="${reader.paper === p}">${p[0].toUpperCase() + p.slice(1)}</button>`).join("")}</div>`),
+  looks: () => dialog(`<div class="sheethead"><h2 id="dlg-h">Page</h2>${ib("close", "close", "Close")}</div><div class="seg" role="group" aria-label="Page style">${[["scroll", "Scroll"], ["slide", "Slide"], ["single", "Single page"]].map(([l, n]) => `<button data-a="layout" data-l="${l}" aria-pressed="${reader.layout === l}">${n}</button>`).join("")}</div><p class="small">${{ scroll: "Pages run down in one long column.", slide: "Swipe sideways, or tap the edge of the page, to slide to the next one.", single: "One whole page at a time. Swipe or tap the edge of the page to turn it." }[reader.layout]}</p>${reader.layout === "scroll" && reader.ok ? `<div class="glide"><label class="fld seek vol"><span>Auto-scroll speed: <b id="pace-n">${reader.pace}</b></span><input id="pace" type="range" min="1" max="10" value="${reader.pace}"></label>${reader.gliding ? `<button data-a="gstop">Stop auto-scroll</button>` : `<button class="solid" data-a="gstart">Start auto-scroll</button>`}</div>` : ""}<div class="seg"><button data-a="zoom" data-f="0.85" aria-label="Smaller" style="font-size:15px">A</button><button data-a="fittext" aria-pressed="${reader.auto}">Fit</button><button data-a="zoom" data-f="1.18" aria-label="Larger" style="font-size:22px">A</button></div><div class="seg">${["white", "cream", "night"].map(p => `<button data-a="paper" data-p="${p}" aria-pressed="${reader.paper === p}">${p[0].toUpperCase() + p.slice(1)}</button>`).join("")}</div>`),
   layout: d => { reader.setLayout(d.l); acts.looks(); },
   zoom: d => { reader.zoomBy(Number(d.f)); acts.looks(); }, fittext: () => { reader.fitText(); acts.looks(); }, paper: d => { reader.setPaper(d.p); acts.looks(); },
   done: () => reader.clear(),
@@ -749,6 +759,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-a]")
 document.addEventListener("input", e => {
   const d = e.target.dataset, v = e.target.value;
   if (e.target.id === "own") { setTone(v); const l = e.target.parentNode; l.className = "on"; l.firstChild.style.background = v; for (const b of l.parentNode.querySelectorAll("button")) b.setAttribute("aria-pressed", "false"); }
+  else if (e.target.id === "pace") reader.pace = Number(v);
   else if (e.target.id === "vol") { Sounds.volume = v / 100; local("mp-volume", v / 100); }
   else if (e.target.id === "find") { S.q = v; render(); }
   else if (d.in === "note" || d.in === "text") { save("marks", d.id, { b: findHl(d.id).b, [d.in]: v }, 700); render(); }
@@ -776,7 +787,7 @@ addEventListener("dragover", e => hasFile(e) && e.preventDefault());
 addEventListener("drop", e => { if (!hasFile(e)) return; e.preventDefault(); depth = 0; document.body.classList.remove("drag"); importFiles(e.dataTransfer.files); });
 
 /* ---------- Start ---------- */
-$("tab-library").innerHTML = ic("books") + "Library"; $("tab-highlights").innerHTML = ic("mark") + "Highlights"; $("tab-activity").innerHTML = ic("chart") + "Activity"; $("r-mode").innerHTML = ic("ears"); $("r-voice").innerHTML = ic("speak"); $("r-prev").innerHTML = ic("back"); $("r-next").innerHTML = ic("next");
+$("tab-library").innerHTML = ic("books") + "Library"; $("tab-highlights").innerHTML = ic("mark") + "Highlights"; $("tab-finished").innerHTML = ic("tick") + "Finished"; $("tab-activity").innerHTML = ic("chart") + "Activity"; $("r-mode").innerHTML = ic("ears"); $("r-voice").innerHTML = ic("speak"); $("r-prev").innerHTML = ic("back"); $("r-next").innerHTML = ic("next");
 $("r-back").innerHTML = ic("back"); $("r-look").innerHTML = '<span style="font:500 20px var(--serif)" aria-hidden="true">Aa</span>'; $("r-toc").innerHTML = ic("list"); $("r-marks").innerHTML = ic("mark");
 const say = t => { $("notice").textContent = t; $("notice").hidden = !t; };
 async function start(kept = {}) {

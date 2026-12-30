@@ -37,6 +37,7 @@ const Reader = api => {
   function dress() { root.classList.remove("cream", "night"); if (paper !== "white") root.classList.add(paper); }
   function close() {
     root.hidden = true; document.body.classList.remove("reading");
+    glide(false);
     if (!R) return;
     clear(); R.io?.disconnect(); R.pdf?.destroy(); R = null; $("r-pages").replaceChildren();
   }
@@ -215,7 +216,7 @@ const Reader = api => {
     lastY = pane.scrollTop;
     land(p);
   }
-  pane.addEventListener("scroll", () => tick ||= requestAnimationFrame(where));
+  pane.addEventListener("scroll", () => { if (performance.now() - handAt < REST) handAt = performance.now(); tick ||= requestAnimationFrame(where); });
   function setZoom(z) {
     if (!R?.pages.length) return;
     if (z) { auto = false; zoom = Math.min(3, Math.max(.5, z)); keep(sizeKey(), zoom); } else { auto = true; keep(sizeKey(), null); }
@@ -231,6 +232,7 @@ const Reader = api => {
   }
   function setLayout(l) {
     if (l === layout) return;
+    if (l !== "scroll") glide(false);
     layout = l; keep("mp-layout", l === "scroll" ? null : l); recall(); clear();
     if (!R?.pages.length) return size();
     const p = R.pages[(R.at || 1) - 1];
@@ -247,6 +249,37 @@ const Reader = api => {
     await words(p);
     const k = Math.round((v - p.n) * 1e5);
     scrollTo(p, k ? Math.max(.001, p.box[k]?.[1] || 0) : 0);
+  }
+
+  /* ---------- Auto-scroll ---------- */
+  // The long column moves by itself. Speed is set against the page's width, so a larger text size keeps the same reading pace.
+  // Touching the page holds it; it carries on from there once the page has come to rest.
+  const REST = 900;
+  let gl = "", pace = 4, pos = 0, then = 0, touching = false, handAt = -1e5, frame = 0;
+  try { pace = Math.min(10, Math.max(1, Math.round(Number(localStorage.getItem("mp-pace"))) || 4)); } catch { }
+  const hand = down => () => { if (down != null) touching = down; handAt = performance.now(); };
+  pane.addEventListener("touchstart", hand(true), { passive: true }); for (const e of ["touchend", "touchcancel"]) addEventListener(e, () => { if (touching) hand(false)(); }, { passive: true });
+  pane.addEventListener("wheel", hand(), { passive: true }); pane.addEventListener("pointerdown", e => { if (e.pointerType === "mouse") handAt = performance.now(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && gl === "on") glide("paused"); });
+  function glide(to) {
+    to = to || "";
+    if (to && (paged() || !R?.pages.length)) return;
+    if (to === gl) return;
+    const fresh = !gl; gl = to; cancelAnimationFrame(frame);
+    if (gl === "on") { clear(); pos = pane.scrollTop; then = performance.now(); handAt = -1e5; if (fresh && matchMedia("(pointer:coarse)").matches) root.classList.add("bare"); frame = requestAnimationFrame(step); }
+    api.glided(gl);
+  }
+  function step(t) {
+    if (gl !== "on" || !R?.pages.length) return;
+    frame = requestAnimationFrame(step);
+    const dt = Math.min(100, Math.max(0, t - then)); then = t;
+    const now = pane.scrollTop;
+    if (touching || performance.now() - handAt < REST || sel || drag || !pop.hidden || R.seeking || document.querySelector("dialog[open]") || (innerWidth < 900 && !$("r-panel").hidden)) { pos = now; return; }
+    if (Math.abs(now - pos) > 2) pos = now; // moved some other way, by the page slider for one
+    const p = R.pages.at(-1);
+    if (now + pane.clientHeight * .6 >= p.el.offsetTop + p.el.clientHeight || (pos - now > 1.5 && now + pane.clientHeight >= pane.scrollHeight - 2)) { glide(false); root.classList.remove("bare"); return api.ended(); }
+    pos += 3 * 1.4 ** (pace - 1) * R.pages[0].el.clientWidth / 414 * dt / 1000;
+    pane.scrollTop = pos;
   }
 
   /* ---------- Reading aloud ---------- */
@@ -390,5 +423,5 @@ const Reader = api => {
     if (e.key === "+" || e.key === "=") setZoom(zoom * 1.2);
     if (e.key === "-") setZoom(zoom / 1.2);
   });
-  return { speak, first, picked: () => sel && ends()[0], count: () => R?.pages.length || 0, words: async n => { const p = R.pages[n - 1]; await words(p); return p.words; }, bare: v => { clear(); root.classList.toggle("bare", v); }, toPos, zoomBy: f => setZoom(zoom * f), fitText: () => setZoom(0), get auto() { return auto; }, get paper() { return paper; }, get layout() { return layout; }, setLayout, setPaper(p) { paper = p; keep("mp-paper", p); dress(); }, get at() { return R?.at || 1; }, get ok() { return !!R?.pages.length; }, open, close, refresh, mark, text, clear, reset() { if (R) R.failed = true; }, get id() { return R?.id; } };
+  return { glide, get gliding() { return gl; }, get pace() { return pace; }, set pace(n) { pace = Math.min(10, Math.max(1, Math.round(n) || 4)); keep("mp-pace", pace); api.glided(gl); }, speak, first, picked: () => sel && ends()[0], count: () => R?.pages.length || 0, words: async n => { const p = R.pages[n - 1]; await words(p); return p.words; }, bare: v => { clear(); root.classList.toggle("bare", v); }, toPos, zoomBy: f => setZoom(zoom * f), fitText: () => setZoom(0), get auto() { return auto; }, get paper() { return paper; }, get layout() { return layout; }, setLayout, setPaper(p) { paper = p; keep("mp-paper", p); dress(); }, get at() { return R?.at || 1; }, get ok() { return !!R?.pages.length; }, open, close, refresh, mark, text, clear, reset() { if (R) R.failed = true; }, get id() { return R?.id; } };
 };

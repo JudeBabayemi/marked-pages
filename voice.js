@@ -11,8 +11,8 @@ const Voice = api => {
 
   /* ---------- Device voices ---------- */
   // Browsers don't say whether a voice is male or female, so the common ones are known by name.
-  const F = /\b(female|samantha|ava|allison|susan|zoe|nicky|joelle|noelle|karen|catherine|moira|tessa|fiona|serena|kate|martha|stephanie|victoria|isha|veena|flo|sandy|shelley|aria|jenny|michelle|emma|ana|sonia|libby|maisie|natasha|clara|neerja|emily|luna|zira|hazel|heera|linda|jane|nancy|sara|amber|ashley|cora|elizabeth|monica)\b/i;
-  const M = /\b(male|daniel|alex|tom|evan|nathan|aaron|arthur|oliver|gordon|lee|rishi|fred|reed|rocko|eddy|guy|davis|andrew|brian|christopher|eric|roger|steffan|ryan|thomas|william|liam|prabhat|connor|david|mark|george|james|ravi|tony|jason)\b/i;
+  const F = /\b(female|samantha|ava|allison|susan|zoe|nicky|joelle|noelle|karen|catherine|moira|tessa|fiona|serena|kate|martha|stephanie|victoria|isha|veena|flo|sandy|shelley|aria|jenny|michelle|emma|ana|sonia|libby|maisie|natasha|clara|neerja|emily|luna|zira|hazel|heera|linda|jane|nancy|sara|amber|ashley|cora|elizabeth|monica|ezinne|asilia|imani|leah|molly|yan|rosa)\b/i;
+  const M = /\b(male|daniel|alex|tom|evan|nathan|aaron|arthur|oliver|gordon|lee|rishi|fred|reed|rocko|eddy|guy|davis|andrew|brian|christopher|eric|roger|steffan|ryan|thomas|william|liam|prabhat|connor|david|mark|george|james|ravi|tony|jason|abeo|chilemba|elimu|luke|mitchell|wayne|sam)\b/i;
   const ODD = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|kathy|ralph|deranged|hysterical|pipe|grandma|grandpa)\b/i;
   const rank = v => (/natural|premium|neural/i.test(v.name) ? 0 : /enhanced|siri/i.test(v.name) ? 1 : /google|online/i.test(v.name) ? 2 : /\b(eddy|flo|reed|rocko|sandy|shelley)\b/i.test(v.name) ? 5 : /samantha|daniel|karen|ava/i.test(v.name) ? 3 : 4);
   const land = l => { const r = l.split(/[-_]/).find((x, i) => i && /^[A-Z]{2}$/.test(x)); try { return r ? new Intl.DisplayNames(undefined, { type: "region" }).of(r) : ""; } catch { return r || ""; } };
@@ -22,7 +22,12 @@ const Voice = api => {
       .map(v => ({ v, id: v.voiceURI, sex: F.test(v.name) ? "female" : M.test(v.name) ? "male" : "other", place: land(v.lang), name: v.name.replace(/^(Microsoft|Google)\s+/, "").replace(/\s*(Online)?\s*\((Natural|Enhanced|Premium)\).*$/i, "").replace(/\s+-\s+.*$|\s*\(.*\)$/, "") }))
       .filter(x => !seen.has(x.id) && seen.add(x.id)).sort((a, b) => rank(a.v) - rank(b.v) || (b.v.lang.startsWith(mine) - a.v.lang.startsWith(mine)));
   }
-  const top = sex => device().filter(x => x.sex === sex).slice(0, 6);
+  // The best voice of every country comes first, so no accent is crowded out by another's many voices.
+  function top(sex) {
+    const all = device().filter(x => x.sex === sex), seen = new Set(), one = all.filter(x => !seen.has(x.place) && seen.add(x.place));
+    const list = [...one, ...all.filter(x => !one.includes(x)).slice(0, Math.max(0, 6 - one.length))];
+    return all.filter(x => list.includes(x));
+  }
   synth?.addEventListener?.("voiceschanged", () => api.changed());
   // What will be used now: the saved choice if it can be, else the best there is.
   function voice() {
@@ -94,9 +99,15 @@ const Voice = api => {
   }
   function load(pos) { source = passages(pos.n, pos.i); list = []; over = false; at = 0; }
   const now = k => { at = k; if (list[k]) api.show(list[k].parts, rate()); api.changed(); fill(k + 4); };
-  let lock = null;
+  let lock = null, want = false, asking = false;
   async function wake(on) { // keeps the screen on, where the browser allows it, as a locked phone goes silent
-    try { if (on && !lock) { lock = await navigator.wakeLock?.request("screen"); lock?.addEventListener("release", () => lock = null); } else if (!on && lock) { lock.release(); lock = null; } } catch { lock = null; }
+    want = on;
+    if (!want) { const l = lock; lock = null; l?.release()?.catch?.(() => { }); return; }
+    if (lock || asking) return;
+    asking = true; // one request at a time, or a second one would never be let go
+    try { const l = await navigator.wakeLock?.request("screen"); if (l) { lock = l; l.addEventListener("release", () => { if (lock === l) lock = null; }); } } catch { }
+    asking = false;
+    if (!want) wake(false);
   }
   function hush() { run++; clearTimeout(held); held = null; utter = null; if (synth) synth.cancel(); if (tts?.active()) tts.stop().catch(() => { }); }
 
@@ -199,6 +210,7 @@ const Voice = api => {
       if (v.src === "claude") tts.speak(SAMPLE, { voice: v.id, rate: rate(), language: "en" }).then(() => { if (me === run) preview = false; }, e => { const p = state === "paused"; trouble(me, e.code, e.reason); if (p) set("paused"); });
       else { const u = utter = new SpeechSynthesisUtterance(SAMPLE); u.voice = v.v; u.lang = v.v.lang; u.rate = rate(); u.onend = () => { if (me === run) preview = false; }; synth.speak(u); }
     },
+    wake,
     quiet() { if (preview) { preview = false; hush(); } },
     setRate(r) { saved.rate = r; keep(); api.changed(); tts?.setRate?.(r); if (voice()?.src === "device" && state === "playing") play(at); }
   };
